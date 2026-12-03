@@ -1,0 +1,2098 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WillCraft</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#131e1b;color:#edf2db;font:15px system-ui,sans-serif}main{max-width:1160px;margin:auto;padding:clamp(14px,4vw,42px)}header,.bar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}h1{font:700 clamp(30px,6vw,52px) Georgia,serif;margin:0;color:#f5e7bd}header p{margin:5px 0 16px;color:#aebfb2}.frame{position:relative;border:1px solid #587267;border-radius:12px;overflow:hidden;background:#21352c}canvas{display:block;width:100%;aspect-ratio:2/1;image-rendering:pixelated;cursor:crosshair;touch-action:none}.overlay{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#101e18b8;padding:12px}.overlay[hidden]{display:none}.overlay h2{margin:0;font:700 clamp(22px,4vw,40px) Georgia,serif}.overlay p{margin:8px 0 15px}button{background:#273c33;color:inherit;border:1px solid #587267;border-radius:7px;padding:9px 12px;cursor:pointer;font:inherit}button:hover,button[aria-pressed=true]{border-color:#eac77f;background:#455442}.overlay button{background:#eac77f;color:#20261a;font-weight:700;justify-self:center}.bar{margin-top:12px}.slots{display:flex;gap:6px;flex-wrap:wrap}.swatch{display:inline-block;width:13px;height:13px;margin:0 5px;vertical-align:-1px;border:1px solid #fff5}#health{color:#ffd0a4}#timer{color:#f1d797;font-variant-numeric:tabular-nums}.guide{margin:12px 0 0;color:#c0d0c2;line-height:1.65}kbd{color:#fff2ce;font:inherit}#status{min-height:1.5em;margin:8px 0;color:#f1d797}.touch{display:flex;gap:6px;flex-wrap:wrap;touch-action:none;margin-top:10px}.touch button{touch-action:none}@media(pointer:fine){.touch{display:none}}
+.frame:has(.overlay[data-story]){min-height:240px}.overlay[data-story] p{max-width:540px;line-height:1.45}.overlay[data-story]{background:#151c18e8;overflow:auto}
+.seaOnly{display:none}main[data-chapter="sea"] .seaOnly{display:block}main[data-chapter="sea"] .landOnly{display:none}button[hidden]{display:none}
+.escapeOnly{display:none}main[data-chapter="escape"] .escapeOnly{display:block}main[data-chapter="escape"] .landOnly{display:none}.escapeOnly h2{font:700 24px Georgia,serif;margin:16px 0 8px;color:#f5e7bd}
+#freeMenu{box-sizing:border-box;width:min(92vw,440px);background:#1b2c25;color:#edf2db;border:1px solid #648176;border-radius:12px;padding:24px}#freeMenu::backdrop{background:#101813b8}#freeMenu h2{margin:0 0 14px;font:700 28px Georgia,serif;color:#f5e7bd}#freeMenu .choices{display:grid;gap:8px;margin-bottom:15px}#freeMenu .choices button{text-align:left}
+</style>
+<main>
+<header><div><h1>WillCraft</h1><p>Where there's a Will there's a way</p></div><button id="pause" disabled>Pause</button></header>
+<div class="bar"><button id="freePick" hidden>Free Play</button><button id="seaPick">Play Part Two · Jacob at Sea</button><button id="landReturn" hidden>Return to Part One</button><button id="escapePick">Play Part Three · Lanea’s Rescue</button><button id="finalePick">Play Part Four · Naomi and Awahu</button><button id="escapeReturn" hidden>Return to previous chapter</button></div>
+<div class="frame">
+<canvas id="world" width="960" height="480" aria-label="WillCraft game world"></canvas>
+<div class="overlay" id="overlay"><h2 id="heading">The hillside is yours</h2><p id="intro">Will, a warrior of the valley, must find his family.</p><button id="start">Start game</button></div>
+</div>
+<div class="escapeOnly">
+  <h2 id="escapeTask"></h2>
+  <p id="escapeClues" aria-live="polite"></p>
+  <div class="slots" id="escapeActions" aria-label="Puzzle actions"></div>
+  <p class="guide" id="escapeGuide">Read the clues and use the puzzle buttons to solve each room.</p>
+</div>
+<div class="seaOnly" id="seaHud">
+  <div class="bar"><span id="seaHealth"></span><span id="seaTask"></span><div class="slots" id="seaWeapons"></div></div>
+  <div class="touch" id="seaTouch"><button data-key="KeyA">← Port</button><button data-key="KeyD">Starboard →</button><button data-key="KeyW">↑ North</button><button data-key="KeyS">↓ South</button></div>
+  <p class="guide" id="seaGuide">WASD or arrow keys to steer · 1–3 to choose ammunition · Click or tap to fire · Esc to pause</p>
+</div>
+<div class="bar landOnly"><span id="health"></span><div class="slots" id="slots" aria-label="Hotbar"></div><span id="timer">Mossling 60s · Stoneback 120s</span></div>
+<div class="bar landOnly"><span id="materials"></span><button id="craft">Craft flint and steel (1 iron + 1 flint)</button></div>
+<div class="bar landOnly" id="villageActions" hidden><button id="trade" hidden></button><button id="chest" hidden>Open shield chest</button><button id="mount" hidden>Dismount horse</button></div>
+<style>#villageActions[hidden]{display:none}button:disabled{opacity:.62;cursor:default}</style>
+<div class="touch landOnly" id="touch"><button data-key="KeyA">← Left</button><button data-key="KeyD">Right →</button><button data-key="Space">Jump</button><button id="mode" aria-pressed="false">Tap to place</button></div>
+<p class="guide landOnly"><kbd>A / D</kbd> or <kbd>← / →</kbd> to walk · <kbd>Space</kbd> to jump · Follow the mine signs · Click villagers to talk and chests to open · Left click to mine · Right click to place or use the equipped tool · <kbd>1–7</kbd> to switch slots · <kbd>Esc</kbd> to pause</p>
+<p id="status" aria-live="polite"></p>
+<dialog id="freeMenu" aria-labelledby="freeTitle">
+  <h2 id="freeTitle">Free Play</h2>
+  <div class="choices">
+    <button data-level="1">Part One · Will’s Quest</button>
+    <button data-level="2">Part Two · Jacob at Sea</button>
+    <button data-level="3">Part Three · Lanea’s Rescue</button>
+    <button data-level="4">Part Four · Naomi and Awahu</button>
+  </div>
+  <button id="freeClose">Back</button>
+</dialog>
+</main>
+<script>
+'use strict';
+const canvas = document.querySelector('#world');
+const ctx = canvas.getContext('2d');
+const ui = Object.fromEntries(['pause','overlay','heading','intro','start','health','slots','timer','status','touch','mode','materials','craft','villageActions','trade','chest','mount'].map(id => [id, document.getElementById(id)]));
+const tile = 24, cols = 176, rows = 38, enemyTypes = [
+  {name:'Mossling', interval:60, w:22, h:21, speed:80, hp:2},
+  {name:'Stoneback', interval:120, w:32, h:tile*2, speed:44, hp:5}
+];
+const blocks = [
+  null,
+  {name:'Dirt', color:'#9a6346', dark:'#714831'},
+  {name:'Stone', color:'#788783', dark:'#546364'},
+  {name:'Wood', color:'#bc914f', dark:'#886237'}
+];
+const oreTypes=[
+  {id:5,name:'Diamond',color:'#75f0e8',min:100,max:300},
+  {id:6,name:'Coal',color:'#272c30',min:30,max:50},
+  {id:7,name:'Iron',color:'#dfac91',min:30,max:50},
+  {id:8,name:'Flint',color:'#c1c6dc',min:30,max:50}
+];
+const toolsBySlot={4:'Bow ∞',5:'Sword',6:'Mace',7:'Flint and steel'};
+const dragonType={name:'Dragon',hp:5*enemyTypes[1].hp};
+const arenaStart=(cols-13)*tile;
+const fireReach=20*tile, fireTriggerRange=15*tile, fireInterval=3, fireSpeed=144;
+const outpost={left:91,width:10,ground:15};
+const castle={left:cols-12,width:12,ground:16};
+const family=[
+  {name:'Naomi',color:'#886bb2',height:32},
+  {name:'Lanea',color:'#bc6177',height:28},
+  {name:'Jacob',color:'#4e98a1',height:26}
+];
+const wardens=[
+  {name:'Briar Archer',role:'archer',hp:4,w:20,h:32},
+  {name:'Hollowbone',role:'skeleton',hp:6,w:tile,h:tile*2,speed:65},
+  {name:'Gloamwalker',role:'shade',hp:7,w:tile,h:tile*3,speed:100}
+];
+const chapters={
+  opening:[
+    ['I · The Empty Hearth','Will, a warrior of the valley, woke beside his hearth. His head throbbed. The door stood open, and Naomi, Lanea, and Jacob were gone.'],
+    ["Where there's a Will there's a way",'A trail of muddy footprints led east. Will tied his boots and took one steady breath. His old captain used to say, “slow is smooth and smooth is fast.” He stepped through the doorway and followed the trail.']
+  ],
+  outpost:[
+    ['II · The Briar Wardens','With the last Warden fallen, the night came back to Will. The Briar Archer stood watch while the Gloamwalker and Hollowbone dragged Naomi, Lanea, and Jacob out the door. Will saw them vanish down the road before Hollowbone struck him in the head with its wooden club. The room went black.'],
+    ['A note beneath the lantern','For a moment, bringing down the Wardens felt like revenge. Then Will found a folded note under the lantern. He knew Naomi’s handwriting.'],
+    ['Naomi’s note','Will, they’re taking us to the castle at the end of the road. I heard them say a huge creature will guard us there. Lanea and Jacob are with me. We’re praying and holding on to hope. We know you’ll find a way. Love, Naomi.']
+  ],
+  root:[
+    ['Mara of Rootwick','I was splitting kindling by the mine mouth when I saw the Wardens march past. Naomi kept Lanea and Jacob close. Lanea looked back and dragged her heel through the mud, leaving a line for someone to follow.'],
+    ['Follow the lanterns','They headed east toward Briarwatch. Oswin tends the lanterns farther down the road. He may have seen where they stopped. I can trade you a sword for two coal and two wood. There’s a wooden shield in my chest. Take it.']
+  ],
+  lantern:[
+    ['Oswin of Lantern Hollow','I was carrying oil up from the mine when I heard Jacob ask if you’d find them. “Your father will find a way,” Naomi said. At Briarwatch, the Wardens stopped to water their horses. I saw Naomi slip something under a lantern.'],
+    ['The left tower','The archer watches the road from the left post. If you draw your bow, pick a single spot and hold steady. My father taught me, “aim small miss small.” Once the road is clear, look under the lanterns. There’s a mace in my chest. Take it. If you bring me four stone, two wood, one coal, and two dirt, my mare Bramble is yours.']
+  ],
+  ford:[
+    ['Edric of Eastford','I was mending the bridge when the Wardens crossed the ford. Naomi and the children were with them. I saw Lanea steady Jacob when he stumbled, and Naomi kept looking east, toward the castle with the tall iron gate.'],
+    ['The road to the castle','A dragon circled the tower before the gate closed. Follow the road east from the ford. I saw the dragon dip low over the castle wall before it turned back toward the tower.']
+  ],
+  ending:[
+    ['III · The Castle Gate','When the dragon fell, the iron gate sprang open. Naomi led Lanea and Jacob out of the tower. Will met them at the gate, and for a while the four of them just held on to each other.'],
+    ['While they waited','Naomi told Will what happened after the Wardens took them. They were locked high in the tower. The nights were cold, and every time they heard wings they wondered how much longer they would have to wait. Naomi prayed with them. Lanea kept watch at the window, and Jacob asked her to tell him one more story about home.'],
+    ["Where there's a Will there's a way",'There were moments when all three were afraid. They kept their faith, held on to hope, and believed Will would find a way to reach them. Now they could take the long road home together.']
+  ]
+};
+const keys = new Set();
+const swordTrade=[[6,2],[3,2]];
+const horseTrade=[[2,4],[3,2],[6,1],[1,2]];
+const villageSites=[
+  {chapter:'root',name:'Rootwick',villager:'Mara',entry:18,left:28,price:swordTrade,item:'Sword',loot:'Shield'},
+  {chapter:'lantern',name:'Lantern Hollow',villager:'Oswin',entry:56,left:66,price:horseTrade,item:'Horse',loot:'Mace'},
+  {chapter:'ford',name:'Eastford',villager:'Edric',left:119}
+];
+const movement = ['KeyA','KeyD','ArrowLeft','ArrowRight','Space','ArrowUp'];
+let world, surface, player, enemies, inventory, selected, camera, elapsed, nextSpawn, kills, arrows, nextShot, nextSwing, fires, crafted, dragon;
+let chapter, page, cutsceneTime, outpostCleared, familyFree, villages, hasSword, hasMace, hasHorse;
+let state = 'ready', placeMode = false, aim = null;
+function noise(x,y) {
+  return ((Math.imul(x+23,73856093)^Math.imul(y+71,19349663))>>>0)%1009/1009;
+}
+function reset() {
+  surface = Array.from({length:cols}, (_,x) => Math.round(14 + 2*Math.sin(x*.14) + Math.sin(x*.33)));
+  surface.fill(15,0,11);
+  surface.fill(outpost.ground,outpost.left,outpost.left+outpost.width);
+  surface.fill(14,villageSites[2].left,villageSites[2].left+7);
+  surface.fill(castle.ground,castle.left,cols);
+  world = Array.from({length:rows}, (_,y) => surface.map(top => y<top ? 0 : y<top+4 ? 1 : 2));
+  scatterOres();
+  villages=villageSites.map(site=>({...site,floor:surface[site.left],seen:false,opened:false}));
+  for(const village of villages) {
+    if(village.entry===undefined) continue;
+    const start=surface[village.entry];
+    village.floor=start+village.left-village.entry;
+    for(let column=village.entry;column<village.left+7;column++) {
+      const depth=start+Math.min(column-village.entry,village.left-village.entry);
+      if(!world[depth][column]) world[depth][column]=2;
+      for(let row=depth-4;row<depth;row++) world[row][column]=0;
+    }
+  }
+  hasSword=false; hasMace=false; hasHorse=false;
+  for (const x of [15,28,38,48,60,73,84,105,112,132,145,153,161]) {
+    const top = surface[x];
+    for(let y=top-3;y<top;y++) world[y][x] = 3;
+  }
+  player = {shield:0,mounted:false,x:6*tile,y:surface[6]*tile-34,w:18,h:34,vx:0,vy:0,hp:5,chest:false,helmet:false,ground:false,hit:0};
+  enemies=[]; inventory=Array(9).fill(0); selected=1; elapsed=0; nextSpawn=enemyTypes.map(type=>type.interval); kills=0; arrows=[]; nextShot=0; nextSwing=0; fires=new Map(); crafted=false;
+  dragon={type:dragonType,x:arenaStart+100,y:surface[cols-7]*tile-72,w:136,h:68,hp:dragonType.hp,hit:0,readyAt:null,fireballs:[]};
+  enemies.push(dragon);
+  wardens.forEach((type,index)=>{
+    const cell=outpost.left+[0,4,7][index];
+    enemies.push({type,x:cell*tile+(tile-type.w)/2,
+      y:outpost.ground*tile-type.h-(index===0?4*tile:0),
+      w:type.w,h:type.h,hp:type.hp,vx:0,vy:0,ground:false,hit:0,readyAt:0});
+  });
+  outpostCleared=false; familyFree=false; cutsceneTime=0; chapter=null; page=0;
+  camera={x:0,y:0}; aim=null; placeMode=false;
+  ui.mode.setAttribute('aria-pressed','false');
+  ui.mode.textContent='Tap to place';
+  ui.status.textContent='';
+  updateCamera();
+  updateHud();
+}
+function scatterOres() {
+  const stoneCells=[];
+  // Alternate row direction when counting underground blocks.
+  for(let y=0;y<rows-1;y++) {
+    for(let step=0;step<cols;step++) {
+      const x=y%2===0?step:cols-1-step;
+      if(world[y][x]===2) stoneCells.push({x,y});
+    }
+  }
+  for(const ore of oreTypes) {
+    let previous=-1;
+    while(previous+ore.max<stoneCells.length) {
+      const available=[];
+      for(let index=previous+ore.min;index<=previous+ore.max;index++) {
+        const {x,y}=stoneCells[index];
+        if(world[y][x]===2) available.push(index);
+      }
+      if(!available.length) break;
+      previous=available[Math.floor(Math.random()*available.length)];
+      const {x,y}=stoneCells[previous];
+      world[y][x]=ore.id;
+    }
+  }
+}
+function get(x,y) {
+  if(x<0||x>=cols||y>=rows) return 2;
+  if(isCastleGate(x,y)) return 2;
+  return y<0 ? 0 : world[y][x];
+}
+function isCastleGate(x,y) {
+  return !familyFree && x===castle.left+5 && y>=castle.ground-2 && y<castle.ground;
+}
+function overlapsTile(body,x,y) {
+  return body.x<(x+1)*tile && body.x+body.w>x*tile && body.y<(y+1)*tile && body.y+body.h>y*tile;
+}
+function collide(body,axis,amount) {
+  if(!amount) return false;
+  body[axis]+=amount;
+  const left=Math.floor(body.x/tile), right=Math.floor((body.x+body.w-.001)/tile);
+  const top=Math.floor(body.y/tile), bottom=Math.floor((body.y+body.h-.001)/tile);
+  let corrected=body[axis], hit=false;
+  for(let y=top;y<=bottom;y++) for(let x=left;x<=right;x++) {
+    if(!get(x,y)) continue;
+    const edge = axis==='x' ? x*tile : y*tile;
+    const size = axis==='x' ? body.w : body.h;
+    corrected=amount>0 ? Math.min(corrected,edge-size) : Math.max(corrected,edge+tile);
+    hit=true;
+  }
+  body[axis]=corrected;
+  return hit;
+}
+function move(body,dt) {
+  const wall=collide(body,'x',body.vx*dt);
+  body.vy=Math.min(410,body.vy+770*dt);
+  const vertical=collide(body,'y',body.vy*dt);
+  body.ground=vertical && body.vy>0;
+  if(vertical) body.vy=0;
+  return wall;
+}
+function spawnEnemy(type,index) {
+  const cell=Math.floor(player.x/tile);
+  const offsets=index===0?[-10,10,-14,14,-7,7]:[14,-14,10,-10,7,-7];
+  const candidates=offsets.map(offset=>cell+offset).filter(x=>x>0&&x<cols-2);
+  const x=candidates.find(column=>!get(column,surface[column]-1)) ?? candidates[0];
+  enemies.push({type,x:x*tile+1,y:-type.h-4,w:type.w,h:type.h,vx:0,vy:0,hp:type.hp,ground:false,hit:0});
+  ui.status.textContent='A '+type.name+' has arrived.';
+}
+function hitEnemy(enemy,damage) {
+  if(enemy===dragon&&!outpostCleared) {
+    ui.status.textContent='A ward shields the dragon. Defeat the three Briar Wardens first.';
+    return;
+  }
+  enemy.hp-=damage;
+  enemy.hit=.22;
+  if(enemy.hp<=0) {
+    enemies.splice(enemies.indexOf(enemy),1);
+    kills++;
+    if(enemy===dragon) {
+      familyFree=true;
+      showChapter('ending');
+    } else if(enemy.type.role&&!enemies.some(body=>body.type.role)) {
+      outpostCleared=true;
+      showChapter('outpost');
+    }
+  }
+  ui.status.textContent=enemy.type.name+(enemy.hp>0?' hit.':' defeated!');
+}
+function shoot(x,y) {
+  if(elapsed<nextShot) return;
+  const startX=player.x+player.w/2, startY=player.y+12;
+  const angle=Math.atan2(y-startY,x-startX);
+  arrows.push({x:startX,y:startY,vx:510*Math.cos(angle),vy:510*Math.sin(angle),life:2});
+  nextShot=elapsed+.28;
+}
+function moveArrows(dt) {
+  arrows=arrows.filter(arrow=>{
+    if(state!=='playing') return true;
+    arrow.life-=dt;
+    arrow.vy+=210*dt;
+    const dx=arrow.vx*dt, dy=arrow.vy*dt;
+    const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/3));
+    for(let i=0;i<steps;i++) {
+      arrow.x+=dx/steps; arrow.y+=dy/steps;
+      if(get(Math.floor(arrow.x/tile),Math.floor(arrow.y/tile))) return false;
+      if(arrow.hostile) {
+        if(arrow.x>=player.x&&arrow.x<=player.x+player.w&&arrow.y>=player.y&&arrow.y<=player.y+player.h) {
+          hurtPlayer(.5);
+          return false;
+        }
+        continue;
+      }
+      const enemy=enemies.find(body=>arrow.x>=body.x&&arrow.x<=body.x+body.w&&arrow.y>=body.y&&arrow.y<=body.y+body.h);
+      if(enemy) { hitEnemy(enemy,1); return false; }
+    }
+    return arrow.life>0;
+  });
+}
+function updateCamera() {
+  camera.x=Math.max(0,Math.min(cols*tile-canvas.width,player.x-canvas.width*.44));
+  camera.y=Math.max(-60,Math.min(rows*tile-canvas.height,player.y-canvas.height*.52));
+}
+function update(dt) {
+  elapsed+=dt;
+  for(const [index,type] of enemyTypes.entries()) {
+    while(elapsed>=nextSpawn[index]) {
+      spawnEnemy(type,index);
+      nextSpawn[index]+=type.interval;
+    }
+  }
+  const left=keys.has('KeyA')||keys.has('ArrowLeft');
+  const right=keys.has('KeyD')||keys.has('ArrowRight');
+  player.vx=(Number(right)-Number(left))*(player.mounted?255:158);
+  if(player.ground&&(keys.has('Space')||keys.has('ArrowUp'))) player.vy=player.mounted?-445:-330;
+  move(player,dt);
+  const village=nearVillage();
+  if(village&&!village.seen) {
+    village.seen=true;
+    showChapter(village.chapter);
+    updateCamera();
+    return;
+  }
+  player.hit=Math.max(0,player.hit-dt);
+  for(const enemy of enemies) {
+    enemy.hit=Math.max(0,enemy.hit-dt);
+    if(enemy===dragon) { updateDragon(dt); if(state==='lost') break; continue; }
+    if(enemy.type.role) { updateWarden(enemy,dt); if(state==='lost') break; continue; }
+    enemy.vx=Math.sign(player.x+player.w/2-enemy.x-enemy.w/2)*enemy.type.speed;
+    if(move(enemy,dt)&&enemy.ground) enemy.vy=-300;
+    if(!player.hit && player.x<enemy.x+enemy.w && player.x+player.w>enemy.x &&
+      player.y<enemy.y+enemy.h && player.y+player.h>enemy.y) {
+      hurtPlayer();
+      if(state==='lost') break;
+    }
+  }
+  if(state==='playing') moveArrows(dt);
+  if(state==='playing') updateFires();
+  updateCamera();
+  updateHud();
+}
+function updateWarden(enemy,dt) {
+  const dx=player.x+player.w/2-enemy.x-enemy.w/2;
+  const dy=player.y+player.h/2-enemy.y-enemy.h/2;
+  const role=enemy.type.role;
+  if(role==='archer') {
+    if(Math.abs(dx)<tile*12&&elapsed>=enemy.readyAt) {
+      const angle=Math.atan2(dy-14,dx);
+      arrows.push({x:enemy.x+enemy.w/2,y:enemy.y+enemy.h/2,
+        vx:310*Math.cos(angle),vy:310*Math.sin(angle),life:1.8,hostile:true});
+      enemy.readyAt=elapsed+1.8;
+    }
+    return;
+  }
+  const nearby=Math.abs(dx)<tile*11;
+  if(role==='shade'&&nearby&&Math.abs(dx)>tile*2&&elapsed>=enemy.readyAt) {
+    const column=Math.max(outpost.left+1,Math.min(outpost.left+8,Math.floor(player.x/tile)+2));
+    const row=surface[column];
+    if([1,2,3].every(height=>!get(column,row-height))) {
+      enemy.x=column*tile;
+      enemy.y=row*tile-enemy.h;
+      enemy.vy=0;
+    }
+    enemy.readyAt=elapsed+3.6;
+  }
+  const direction=Math.sign(dx);
+  const nextX=enemy.x+direction*enemy.type.speed*dt;
+  const inside=nextX>=(outpost.left-2)*tile&&nextX+enemy.w<=(outpost.left+outpost.width+2)*tile;
+  enemy.vx=nearby&&inside?direction*enemy.type.speed:0;
+  if(move(enemy,dt)&&enemy.ground) enemy.vy=-285;
+  if(Math.abs(dx)<(role==='skeleton'?28:22)&&Math.abs(dy)<(enemy.h+player.h)/2) hurtPlayer();
+}
+function hurtPlayer(damage=1) {
+  if(player.hit || state!=='playing') return;
+  if(player.shield) {
+    player.shield--;
+    ui.status.textContent=player.shield?'Your wooden shield blocked the hit. One block left.':'Your wooden shield blocked the hit and broke.';
+  } else if(player.chest || player.helmet) {
+    const piece=player.chest?'chest':'helmet';
+    player[piece]=false;
+    ui.status.textContent='Your diamond '+(piece==='chest'?'chestplate':'helmet')+' absorbed the hit and broke.';
+    if(inventory[5]) {
+      inventory[5]--;
+      player[piece]=true;
+      ui.status.textContent+=' A spare diamond replaced it.';
+    }
+  } else {
+    player.hp=Math.max(0,player.hp-damage);
+  }
+  player.hit=1.15;
+  if(!player.hp) changeState('lost');
+}
+function updateDragon(dt) {
+  const base=surface[cols-7]*tile;
+  dragon.x=arenaStart+86+Math.sin(elapsed*1.08)*72;
+  dragon.y=base-124+Math.sin(elapsed*1.8)*33;
+  const px=player.x+player.w/2, py=player.y+player.h/2;
+  const distance=Math.hypot(px-dragon.x-dragon.w/2,py-dragon.y-dragon.h/2);
+  if(outpostCleared&&distance<=fireTriggerRange) {
+    dragon.readyAt??=elapsed+fireInterval;
+    if(elapsed>=dragon.readyAt) {
+      const x=dragon.x+18, y=dragon.y+35;
+      const angle=Math.atan2(py-y,px-x);
+      dragon.fireballs.push({x:x-tile/2,y:y-tile/2,w:tile,h:tile,dx:Math.cos(angle),dy:Math.sin(angle),remaining:fireReach});
+      dragon.readyAt=elapsed+fireInterval;
+    }
+  }
+  dragon.fireballs=dragon.fireballs.filter(ball=>{
+    const step=Math.min(fireSpeed*dt,ball.remaining);
+    ball.remaining-=step;
+    if(collide(ball,'x',ball.dx*step)||collide(ball,'y',ball.dy*step)) return false;
+    if(player.x<ball.x+tile&&player.x+player.w>ball.x&&player.y<ball.y+tile&&player.y+player.h>ball.y) {
+      hurtPlayer();
+      return false;
+    }
+    return ball.remaining>0;
+  });
+}
+function lightFire(x,y,wood) {
+  const key=y*cols+x;
+  if(!fires.has(key)) fires.set(key,{x,y,wood,litAt:elapsed});
+}
+function updateFires() {
+  for(const [key,fire] of [...fires]) {
+    const age=elapsed-fire.litAt;
+    if(age>=.75&&!fire.spread) {
+      fire.spread=true;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const x=fire.x+dx,y=fire.y+dy;
+        if(get(x,y)===3) lightFire(x,y,true);
+      }
+    }
+    if(overlapsTile(player,fire.x,fire.y)) hurtPlayer();
+    if(state!=='playing') return;
+    for(const enemy of enemies) {
+      if(enemy===dragon&&!outpostCleared) continue;
+      if(enemy.nextBurn===undefined&&overlapsTile(enemy,fire.x,fire.y)) enemy.nextBurn=elapsed+.85;
+    }
+    if(fire.wood&&age>=3) {
+      if(get(fire.x,fire.y)===3) world[fire.y][fire.x]=0;
+      fires.delete(key);
+    }
+  }
+  for(const enemy of [...enemies]) {
+    if(state!=='playing') return;
+    if(elapsed>=enemy.nextBurn) {
+      enemy.nextBurn=elapsed+.85;
+      hitEnemy(enemy,.5);
+    }
+  }
+}
+function nearVillage() {
+  return villages.find(village=>
+    (village.entry!==undefined||outpostCleared) &&
+    Math.abs(player.x+player.w/2-(village.left+3)*tile)<tile*3.2 &&
+    Math.abs(player.y+player.h-village.floor*tile)<tile*1.8);
+}
+function canTrade(village) {
+  return village?.item==='Sword'?!hasSword:village?.item==='Horse'&&!hasHorse;
+}
+function tradeWithVillager() {
+  const village=nearVillage();
+  if(state!=='playing'||!canTrade(village)) return;
+  if(!village.price.every(([id,amount])=>inventory[id]>=amount)) return;
+  village.price.forEach(([id,amount])=>inventory[id]-=amount);
+  if(village.item==='Sword') {
+    hasSword=true;
+    select(5);
+    ui.status.textContent='Sword traded. Right-click a nearby creature to strike.';
+  } else {
+    hasHorse=true;
+    player.mounted=true;
+    ui.status.textContent='You’re riding Bramble. Press H to dismount or mount again.';
+  }
+  updateHud();
+}
+function openVillageChest() {
+  const village=nearVillage();
+  if(state!=='playing'||!village?.loot) return;
+  if(village.opened) {
+    ui.status.textContent='This chest is empty.';
+    return;
+  }
+  village.opened=true;
+  if(village.loot==='Shield') {
+    player.shield=2;
+    ui.status.textContent='Wooden shield equipped. It blocks two hits while you use any tool.';
+  } else {
+    hasMace=true;
+    select(6);
+    ui.status.textContent='Mace found. Right-click a nearby creature to strike.';
+  }
+  updateHud();
+}
+function clickVillage(x,y) {
+  const village=nearVillage();
+  if(!village) return false;
+  const localX=x-village.left*tile, localY=y-village.floor*tile;
+  if(localX>=61&&localX<=86&&localY>=-48&&localY<=0) {
+    village.seen=true;
+    showChapter(village.chapter);
+    return true;
+  }
+  if(village.loot&&localX>=89&&localX<=112&&localY>=-24&&localY<=0) {
+    openVillageChest();
+    return true;
+  }
+  return false;
+}
+function toggleHorse() {
+  if(state!=='playing'||!hasHorse) return;
+  player.mounted=!player.mounted;
+  updateHud();
+}
+function updateVillageActions() {
+  const village=state==='playing'?nearVillage():null;
+  const showTrade=canTrade(village);
+  const showChest=village?.loot&&!village.opened;
+  ui.trade.hidden=!showTrade;
+  ui.chest.hidden=!showChest;
+  ui.mount.hidden=state!=='playing'||!hasHorse;
+  ui.villageActions.hidden=!showTrade&&!showChest&&ui.mount.hidden;
+  if(showTrade) {
+    ui.trade.textContent=village.villager+' · Trade for '+village.item+' ('+
+      village.price.map(([id,count])=>count+' '+(blocks[id]?.name??'coal').toLowerCase()).join(', ')+')';
+    ui.trade.disabled=!village.price.every(([id,count])=>inventory[id]>=count);
+  }
+  if(showChest) ui.chest.textContent='Open '+village.loot.toLowerCase()+' chest';
+  ui.mount.textContent=player.mounted?'Dismount Bramble (H)':'Mount Bramble (H)';
+}
+function updateHud() {
+  updateVillageActions();
+  const full=Math.floor(player.hp), half=player.hp%1!==0;
+  ui.health.textContent='Health '+ '♥'.repeat(full)+(half?'◐':'')+'♡'.repeat(5-Math.ceil(player.hp))+(player.chest?' · ◈ Chestplate':'')+(player.helmet?' · ◈ Helmet':'')+(inventory[5]?' · Spare diamonds '+inventory[5]:'')+(player.shield?' · Shield '+player.shield+'/2':'');
+  ui.materials.textContent=oreTypes.slice(1).map(ore=>ore.name+' ×'+inventory[ore.id]).join(' · ');
+  ui.craft.disabled=crafted||state!=='playing'||!inventory[7]||!inventory[8];
+  ui.craft.hidden=crafted;
+  ui.timer.textContent=enemyTypes.map((type,i)=>type.name+' '+Math.ceil(Math.max(0,nextSpawn[i]-elapsed))+'s').join(' · ')+(player.x>=arenaStart-6*tile&&dragon.hp>0?' · Dragon '+dragon.hp+'/'+dragonType.hp:'')+(!outpostCleared&&player.x>(outpost.left-15)*tile?' · Wardens left '+enemies.filter(enemy=>enemy.type.role).length:'');
+  for(const button of ui.slots.children) {
+    const index=Number(button.dataset.block);
+    button.lastChild.textContent=toolsBySlot[index]??(blocks[index].name+' ×'+inventory[index]);
+    button.hidden=(index===7&&!crafted)||(index===6&&!hasMace)||(index===5&&!hasSword);
+    button.setAttribute('aria-pressed',String(selected===index));
+  }
+}
+function changeState(next) {
+  state=next; keys.clear();
+  ui.overlay.hidden=['playing','cutscene'].includes(next);
+  if(next!=='story') delete ui.overlay.dataset.story;
+  ui.pause.disabled=!['playing','paused'].includes(next);
+  updateHud();
+  if(next==='won') {
+    ui.heading.textContent='You won!';
+    ui.intro.textContent='The dragon has fallen. Naomi, Lanea, and Jacob are free.';
+    ui.start.textContent=replaying?'Free Play':'Continue to Part Two';
+  }
+  ui.pause.textContent=next==='paused'?'Resume':'Pause';
+  if(next==='paused') {
+    ui.heading.textContent='Paused'; ui.intro.textContent='The hillside can wait.'; ui.start.textContent='Resume';
+  }
+  if(next==='lost') {
+    ui.heading.textContent='You were overrun';
+    ui.intro.textContent='Time survived: '+Math.floor(elapsed)+'s · Creatures defeated: '+kills;
+    ui.start.textContent='Play again';
+  }
+}
+function showChapter(name) {
+  chapter=name;
+  page=0;
+  changeState('story');
+  ui.overlay.dataset.story='';
+  renderPage();
+}
+function renderPage() {
+  const [title,text]=chapters[chapter][page];
+  ui.heading.textContent=title;
+  ui.intro.textContent=text;
+  ui.start.textContent=page===chapters[chapter].length-1?
+    (chapter==='ending'?'Finish story':'Continue journey'):'Next';
+}
+function advanceStory() {
+  if(++page<chapters[chapter].length) { renderPage(); return; }
+  changeState(chapter==='ending'?'won':'playing');
+}
+function point(event) {
+  const bounds=canvas.getBoundingClientRect();
+  return {x:(event.clientX-bounds.left)*canvas.width/bounds.width,y:(event.clientY-bounds.top)*canvas.height/bounds.height};
+}
+function withinReach(x,y) {
+  return Math.hypot(x-player.x-player.w/2,y-player.y-player.h/2)<=tile*4.3;
+}
+function targetAt(x,y,reach) {
+  return enemies.find(body=>{
+    if(x<body.x-5||x>body.x+body.w+5||y<body.y-5||y>body.y+body.h+5) return false;
+    const px=player.x+player.w/2, py=player.y+player.h/2;
+    const dx=px-Math.max(body.x,Math.min(px,body.x+body.w));
+    const dy=py-Math.max(body.y,Math.min(py,body.y+body.h));
+    return Math.hypot(dx,dy)<=reach;
+  });
+}
+function useTool(x,y) {
+  if(selected===4) { shoot(x,y); return; }
+  if(selected===7) {
+    const column=Math.floor(x/tile), row=Math.floor(y/tile);
+    if(!crafted||column<0||column>=cols||row<0||row>=rows-1||!withinReach((column+.5)*tile,(row+.5)*tile)) return;
+    const wood=get(column,row)===3;
+    if(!wood&&(get(column,row)||!get(column,row+1))) {
+      ui.status.textContent='Aim at wood or an empty space directly above a block.';
+      return;
+    }
+    lightFire(column,row,wood);
+    ui.status.textContent='Fire lit.';
+    return;
+  }
+  if(elapsed<nextSwing) return;
+  nextSwing=elapsed+(selected===6?.6:.32);
+  const enemy=targetAt(x,y,tile*2.5);
+  if(!enemy) { ui.status.textContent='Aim at a nearby creature.'; return; }
+  if(selected===6) {
+    // Match the gravity in move() for a five-tile rise in open air.
+    player.vy=-Math.sqrt(2*770*5*tile)-5;
+    player.ground=false;
+  }
+  hitEnemy(enemy,selected===6?3:2);
+}
+function interact(x,y,placing) {
+  if(state!=='playing') return;
+  const column=Math.floor(x/tile), row=Math.floor(y/tile);
+  if(!placing && selected<=4) {
+    const enemy=targetAt(x,y,tile*2.5);
+    if(enemy) { hitEnemy(enemy,1); return; }
+  }
+  if(row<0||row>=rows-1||column<0||column>=cols) return;
+  if(!withinReach((column+.5)*tile,(row+.5)*tile)) {
+    ui.status.textContent='Move closer to that block.'; return;
+  }
+  if(isCastleGate(column,row)) {
+    ui.status.textContent='The dragon’s ward keeps the castle gate shut.';
+    return;
+  }
+  const block=get(column,row);
+  if(placing) {
+    if(block||overlapsTile(player,column,row)||enemies.some(enemy=>overlapsTile(enemy,column,row))) return;
+    if(!inventory[selected]) { ui.status.textContent='Dig up some '+blocks[selected].name.toLowerCase()+' first.'; return; }
+    if(!get(column-1,row)&&!get(column+1,row)&&!get(column,row-1)&&!get(column,row+1)) {
+      ui.status.textContent='Place blocks against another block.'; return;
+    }
+    fires.delete(row*cols+column);
+    world[row][column]=selected; inventory[selected]--;
+    ui.status.textContent='Placed '+blocks[selected].name.toLowerCase()+'.';
+  } else if(block) {
+    world[row][column]=0;
+    if(block===3) fires.delete(row*cols+column);
+    if(block===oreTypes[0].id) {
+      if(!player.chest) {
+        player.chest=true;
+        ui.status.textContent='Diamond chestplate equipped.';
+      } else if(!player.helmet) {
+        player.helmet=true;
+        ui.status.textContent='Diamond helmet equipped.';
+      } else {
+        inventory[block]++;
+        ui.status.textContent='Diamond saved as spare armor.';
+      }
+    } else {
+      inventory[block]++;
+      const ore=oreTypes.find(material=>material.id===block);
+      ui.status.textContent='Collected '+(ore??blocks[block]).name.toLowerCase()+'.';
+    }
+  }
+  updateHud();
+}
+function rect(x,y,w,h,color) {
+  ctx.fillStyle=color; ctx.fillRect(Math.floor(x),Math.floor(y),w,h);
+}
+function hills(base,color,depth,frequency) {
+  ctx.fillStyle=color; ctx.beginPath(); ctx.moveTo(0,480);
+  for(let x=0;x<=960;x+=12) {
+    const shift=x+camera.x*depth;
+    ctx.lineTo(x,base-camera.y*depth+Math.sin(shift*frequency)*28+Math.cos(shift*.017)*12);
+  }
+  ctx.lineTo(960,480); ctx.fill();
+}
+function structureLabel(text,x,y) {
+  ctx.fillStyle='#fff0c3';
+  ctx.font='bold 12px Georgia';
+  ctx.fillText(text,x,y);
+}
+function drawFamily(member,x,floor,label=false) {
+  const y=floor-member.height;
+  rect(x+3,y,11,10,'#ddad83');
+  rect(x+2,y,13,4,'#493432');
+  rect(x,y+10,17,member.height-15,member.color);
+  rect(x+2,floor-5,5,5,'#302630');
+  rect(x+10,floor-5,5,5,'#302630');
+  if(label) structureLabel(member.name,x-6,y-6);
+}
+function drawWarden(type,x,y,hit) {
+  if(type.role==='archer') {
+    rect(x+3,y,14,13,'#527659'); rect(x+7,y+6,9,6,'#b98e75');
+    rect(x+2,y+13,16,12,hit?'#e58c72':'#30513e'); rect(x+3,y+25,14,7,'#29282d');
+    rect(x+18,y+8,3,20,'#d8a35d');
+  } else if(type.role==='skeleton') {
+    rect(x+4,y+1,15,13,'#e3d8b9'); rect(x+7,y+6,3,3,'#392f35'); rect(x+14,y+6,3,3,'#392f35');
+    for(let n=0;n<4;n++) rect(x+5,y+16+n*4,14,2,hit?'#e58c72':'#e3d8b9');
+    rect(x+7,y+31,4,17,'#c4b69e'); rect(x+15,y+31,4,17,'#c4b69e');
+    rect(x+20,y+13,4,20,'#ad754b'); rect(x+18,y+12,6,8,'#80573d');
+  } else {
+    rect(x+3,y+1,18,17,'#282237'); rect(x+6,y+7,4,3,'#db8cff'); rect(x+14,y+7,4,3,'#db8cff');
+    rect(x+6,y+18,12,31,hit?'#e58c72':'#33283f'); rect(x,y+23,4,33,'#392945'); rect(x+20,y+23,4,33,'#392945');
+    rect(x+6,y+47,4,25,'#2c2437'); rect(x+14,y+47,4,25,'#2c2437');
+  }
+}
+function drawStructures() {
+  const cx=camera.x, cy=camera.y;
+  const hx=2*tile-cx, hy=15*tile-cy;
+  rect(hx,hy-72,144,72,'#744c38');
+  for(let y=hy-69;y<hy;y+=9) rect(hx,y,144,2,'#906349');
+  ctx.fillStyle='#5c3936'; ctx.beginPath(); ctx.moveTo(hx-12,hy-72);
+  ctx.lineTo(hx+65,hy-119); ctx.lineTo(hx+156,hy-72); ctx.fill();
+  rect(hx+103,hy-110,15,33,'#898077');
+  rect(hx+16,hy-53,21,23,'#fac47e'); rect(hx+25,hy-53,2,23,'#744c38');
+  rect(hx+78,hy-45,28,45,'#30272d');
+  structureLabel('Will’s cottage',hx+11,hy-80);
+  const ox=outpost.left*tile-cx, oy=outpost.ground*tile-cy;
+  rect(ox,oy-79,240,79,'#514032');
+  for(let x=0;x<240;x+=12) rect(ox+x,oy-79,2,79,'#6b4e3b');
+  rect(ox,oy-96,24,96,'#93633e'); rect(ox+216,oy-96,24,96,'#93633e');
+  rect(ox+24,oy-90,192,9,'#b2754b'); rect(ox+27,oy-77,185,4,'#d5a16b');
+  for(const x of [38,119,197]) {
+    rect(ox+x,oy-75,2,25,'#c3a16c');
+    rect(ox+x-4,oy-50,10,12,'#c68849');
+    rect(ox+x-2,oy-48,6,8,'#ffdf8c');
+  }
+  for(let x=28;x<218;x+=19) {
+    rect(ox+x,oy-8,3,8,'#789353');
+    rect(ox+x-2,oy-11,6,4,x%2?'#ce80a8':'#ceb16c');
+  }
+  structureLabel('Briarwatch Outpost',ox+61,oy-105);
+  const sx=castle.left*tile-cx, sy=castle.ground*tile-cy;
+  rect(sx,sy-144,288,144,'#4e4b63');
+  for(let row=0;row<12;row++) for(let x=0;x<288;x+=24) {
+    rect(sx+x,sy-144+row*12,24,1,'#6b6478');
+    rect(sx+x+(row%2)*11,sy-144+row*12,1,12,'#6b6478');
+  }
+  for(let x=0;x<288;x+=24) rect(sx+x,sy-158,13,14,'#777087');
+  rect(sx+192,sy-93,86,50,'#211e32');
+  if(!familyFree) {
+    family.forEach((member,i)=>drawFamily(member,sx+197+i*25,sy-43));
+    for(let i=0;i<8;i++) rect(sx+194+i*11,sy-93,3,50,'#82778b');
+    structureLabel('Naomi · Lanea · Jacob',sx+178,sy-102);
+  }
+  rect(sx+96,sy-52,72,52,'#231e2b');
+  if(!familyFree) {
+    for(let i=0;i<7;i++) rect(sx+100+i*10,sy-51,4,51,'#a49aa0');
+  } else {
+    family.forEach((member,i)=>drawFamily(member,sx+32+i*48,sy,true));
+  }
+  structureLabel('Castle of the Last Ember',sx+70,sy-164);
+}
+function drawHorse(x,floor) {
+  rect(x-14,floor-20,44,13,'#895438');
+  rect(x+23,floor-28,11,15,'#a56c43');
+  rect(x+26,floor-32,3,6,'#70422e');
+  rect(x+31,floor-24,3,3,'#292028');
+  rect(x-17,floor-22,4,13,'#48302a');
+  rect(x-10,floor-10,5,10,'#56372d'); rect(x+20,floor-10,5,10,'#56372d');
+  rect(x+3,floor-22,14,5,'#d0a068');
+}
+function drawVillages() {
+  for(const village of villages) {
+    const underground=village.entry!==undefined;
+    if(!underground&&!outpostCleared) continue;
+    const x=village.left*tile-camera.x, y=village.floor*tile-camera.y;
+    if(underground) {
+      const sx=village.entry*tile-camera.x, sy=surface[village.entry]*tile-camera.y;
+      rect(sx-16,sy-28,4,28,'#775338');
+      rect(sx-26,sy-33,36,14,'#8d6443');
+      structureLabel('Mine ↓',sx-23,sy-22);
+    }
+    for(const offset of [0,112]) {
+      rect(x+offset,y-53,56,53,underground?'#58443b':'#80543c');
+      ctx.fillStyle=underground?'#78543e':'#62423b';
+      ctx.beginPath();ctx.moveTo(x+offset-4,y-53);ctx.lineTo(x+offset+27,y-78);
+      ctx.lineTo(x+offset+60,y-53);ctx.fill();
+      rect(x+offset+10,y-40,10,13,'#eabb72');
+      rect(x+offset+33,y-34,14,34,'#3a2c2b');
+    }
+    structureLabel(village.name,x+10,y-80);
+    drawFamily({name:village.villager,color:underground?'#9b925e':'#647e9d',height:31},x+66,y,true);
+    if(village.loot) {
+      rect(x+91,y-15,18,15,village.opened?'#574131':'#aa753e');
+      rect(x+91,y-10,18,3,'#68472f');
+      rect(x+98,y-10,4,5,'#f1cc72');
+    }
+    if(village.item==='Horse'&&!hasHorse) drawHorse(x+132,y);
+  }
+}
+function drawCapture() {
+  // The crowd walks past the edge of the fixed opening view before the first page.
+  const lead=8.6*tile+cutsceneTime*165;
+  family.forEach((member,i)=>{
+    const x=lead-42-i*56;
+    const sx=x-camera.x;
+    const floor=surface[Math.min(cols-1,Math.floor(x/tile))]*tile-camera.y;
+    drawFamily(member,sx,floor);
+    rect(sx-15,floor-member.height-22,48,16,'#211e2b');
+    structureLabel(member.name,sx-11,floor-member.height-10);
+  });
+  wardens.forEach((type,i)=>{
+    const x=lead+[0,-113,-197][i];
+    const y=surface[Math.min(cols-1,Math.floor(x/tile))]*tile-type.h;
+    drawWarden(type,x-camera.x,y-camera.y,false);
+  });
+}
+function draw() {
+  const sky=ctx.createLinearGradient(0,0,0,480);
+  sky.addColorStop(0,'#377a7f'); sky.addColorStop(1,'#c4d5a1');
+  rect(0,0,960,480,sky);
+  ctx.fillStyle='#f9dfa0'; ctx.beginPath(); ctx.arc(759-camera.x*.08,93-camera.y*.12,36,0,Math.PI*2); ctx.fill();
+  hills(229,'#7ca6a0',.2,.008); hills(285,'#598984',.35,.011); hills(335,'#47736c',.52,.009);
+  drawStructures();
+  for(let x=Math.max(0,Math.floor(camera.x/tile));x<Math.min(cols,1+Math.ceil((camera.x+960)/tile));x++) {
+    for(let y=Math.max(0,Math.floor(camera.y/tile));y<Math.min(rows,1+Math.ceil((camera.y+480)/tile));y++) {
+      const type=world[y][x], sx=x*tile-camera.x, sy=y*tile-camera.y;
+      if(!type) {
+        if(y>=surface[x]) rect(sx,sy,tile,tile,'#372e2a');
+        continue;
+      }
+      const ore=oreTypes.find(material=>material.id===type);
+      const block=ore?blocks[2]:blocks[type];
+      rect(sx,sy,tile,tile,block.color);
+      rect(sx,sy+22,tile,2,block.dark);
+      for(let fleck=0;fleck<4;fleck++) {
+        rect(sx+2+noise(x+fleck*13,y)*17,sy+4+noise(x,y+fleck*17)*14,type===3?2:4,type===3?10:2,block.dark);
+      }
+      if(ore) {
+        rect(sx+5,sy+6,6,5,ore.color);
+        rect(sx+13,sy+13,6,5,ore.color);
+      }
+      if(type===1 && y<=surface[x] && !get(x,y-1)) {
+        rect(sx,sy,tile,5,'#82a754');
+        rect(sx+4,sy+4,5,4,'#82a754');
+        rect(sx+14,sy,7,2,'#b6c86f');
+      }
+      if(type===3 && y===surface[x]-3 && !get(x,y-1)) {
+        // The leafy crown belongs to the top wood block.
+        rect(sx-10,sy-12,44,15,'#4c7847');
+        rect(sx-4,sy-22,32,13,'#648c50');
+        rect(sx+1,sy-25,18,5,'#8fa65c');
+      }
+    }
+  }
+  for(const fire of fires.values()) {
+    const x=fire.x*tile-camera.x, y=fire.y*tile-camera.y;
+    const flicker=Math.sin(elapsed*17+fire.x)*3;
+    rect(x+3,y+13,18,11,'#e86731');
+    rect(x+7,y+6+flicker,10,16-flicker,'#fa9a3b');
+    rect(x+10,y+13,5,9,'#ffe18b');
+  }
+  drawVillages();
+  if(aim&&state==='playing') {
+    const x=Math.floor((aim.x+camera.x)/tile), y=Math.floor((aim.y+camera.y)/tile);
+    ctx.strokeStyle=withinReach((x+.5)*tile,(y+.5)*tile)?'#fff0b6':'#c6af9a';
+    ctx.strokeRect(Math.floor(x*tile-camera.x)+.5,Math.floor(y*tile-camera.y)+.5,tile-1,tile-1);
+  }
+  for(const enemy of enemies) {
+    const x=enemy.x-camera.x,y=enemy.y-camera.y;
+    if(enemy.nextBurn!==undefined) {
+      const flicker=Math.sin(elapsed*21)*3;
+      rect(x+enemy.w/2-5,y+enemy.h/2-9+flicker,10,15-flicker,'#e87038');
+      rect(x+enemy.w/2-2,y+enemy.h/2-12+flicker,4,12,'#ffcf63');
+    }
+    if(enemy.type.role) { drawWarden(enemy.type,x,y,enemy.hit); continue; }
+    if(enemy===dragon) {
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.scale(2,2);
+      {
+        const x=0,y=0;
+        const wing=12+Math.sin(elapsed*8)*10;
+        ctx.fillStyle='#5c294b';
+        ctx.beginPath(); ctx.moveTo(x+20,y+18); ctx.lineTo(x+35,y-wing);
+        ctx.lineTo(x+59,y+13); ctx.lineTo(x+42,y+23); ctx.fill();
+        rect(x+13,y+13,41,18,enemy.hit?'#efa776':'#a74354');
+        rect(x,y+7,24,17,'#bd5361');
+        rect(x+5,y+11,5,4,enemy.readyAt!==null&&enemy.readyAt>=elapsed&&enemy.readyAt-elapsed<.55?'#ff904a':'#ffe298');
+        rect(x+51,y+19,17,6,'#793c56');
+        rect(x+13,y-5,42,4,'#34232f');
+        rect(x+13,y-5,42*enemy.hp/dragonType.hp,4,'#ed8b77');
+      }
+      ctx.restore();
+      for(const f of dragon.fireballs) {
+        const fx=f.x-camera.x, fy=f.y-camera.y;
+        rect(fx,fy,tile,tile,'#e35d37');
+        rect(fx+4,fy+4,16,16,'#ff9d3d');
+        rect(fx+8,fy+8,8,8,'#ffe58c');
+      }
+      continue;
+    }
+    if(enemy.type===enemyTypes[1]) {
+      rect(x+4,y,24,10,'#92836c');
+      rect(x,y+9,32,30,enemy.hit?'#dfa778':'#675c50');
+      rect(x+5,y+13,22,9,'#897963');
+      rect(x+7,y+15,4,4,'#ffd480'); rect(x+21,y+15,4,4,'#ffd480');
+      rect(x+5,y+37,8,11,'#4b453e'); rect(x+19,y+37,8,11,'#4b453e');
+      continue;
+    }
+    rect(x+3,y,16,5,'#799349'); rect(x,y+4,22,17,enemy.hit?'#dfa778':'#536b3e');
+    rect(x+4,y+8,4,4,'#ffdb7d'); rect(x+14,y+8,4,4,'#ffdb7d');
+    rect(x+8,y+15,6,2,'#263327');
+  }
+  for(const arrow of arrows) {
+    const angle=Math.atan2(arrow.vy,arrow.vx);
+    ctx.save();
+    ctx.translate(arrow.x-camera.x,arrow.y-camera.y);
+    ctx.rotate(angle);
+    rect(-15,-1,14,2,arrow.hostile?'#e89272':'#f1d0a1');
+    rect(-4,-2,4,4,'#ecf1da');
+    ctx.restore();
+  }
+  const x=player.x-camera.x,y=player.y-camera.y;
+  if(state==='cutscene') {
+    drawCapture();
+    rect(x-8,y+26,33,8,'#386c75');
+    rect(x-12,y+25,11,9,'#d8a779');
+    return;
+  }
+  if(player.mounted) drawHorse(x,y+34);
+  if(player.shield) {
+    rect(x-9,y+13,12,15,'#60402c');
+    rect(x-7,y+14,8,12,'#bd8b54');
+    rect(x-5,y+17,4,4,'#d9ae71');
+  }
+  rect(x+2,y+3,14,11,'#d8a779'); rect(x,y,18,5,player.helmet?'#62e3e5':'#f0cb78'); rect(x+11,y+6,3,3,'#262620');
+  rect(x+2,y+14,14,12,player.chest?'#62e3e5':player.hit?'#dd7359':'#386c75');
+  if(selected===4) {
+    ctx.save();
+    ctx.translate(x+9,y+12);
+    ctx.rotate(aim?Math.atan2(aim.y-y-12,aim.x-x-9):0);
+    ctx.strokeStyle='#efc378';
+    ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(8,-9); ctx.quadraticCurveTo(20,0,8,9); ctx.stroke();
+    ctx.strokeStyle='#fff0ce';
+    ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(8,-9); ctx.lineTo(8,9); ctx.stroke();
+    ctx.restore();
+  }
+  if(selected===5||selected===6) {
+    const direction=aim&&aim.x<x?-1:1;
+    ctx.save();
+    ctx.translate(x+9,y+19);
+    ctx.scale(direction,1);
+    ctx.rotate(elapsed<nextSwing-.18?.4:-.55);
+    rect(5,-2,selected===5?22:16,4,selected===5?'#c8dde1':'#ad7c50');
+    if(selected===6) rect(19,-6,9,12,'#849395');
+    else rect(9,-6,3,12,'#efc378');
+    ctx.restore();
+  }
+  if(!player.mounted) {
+    const stride=player.ground&&player.vx ? Math.round(Math.sin(elapsed*18)*3) : 0;
+    rect(x+2,y+26,5,8-stride,'#2e383d');
+    rect(x+11,y+26,5,8+stride,'#2e383d');
+  }
+}
+for(let index=1;index<=7;index++) {
+  const button=document.createElement('button'), swatch=document.createElement('span');
+  button.dataset.block=index;
+  swatch.className='swatch'; swatch.style.background=(index<=3?blocks[index].color:['#efc378','#c8dde1','#ad7c50','#fa9a3b'][index-4]);
+  button.append(index,swatch,document.createTextNode(''));
+  button.onclick=()=>select(index);
+  ui.slots.append(button);
+}
+function select(index) {
+  if((index===7&&!crafted)||(index===6&&!hasMace)||(index===5&&!hasSword)) return;
+  selected=index;
+  placeMode=false;
+  ui.mode.setAttribute('aria-pressed','false');
+  ui.mode.textContent=index>=4?'Tap to dig':'Tap to place';
+  updateHud();
+}
+ui.start.onclick=()=>{
+  if(escapeRoom) { escapeContinue(); return; }
+  if(sea) { seaContinue(); return; }
+  if(state==='won') { if(replaying) openFreePlay(); else startSea(); return; }
+  if(state==='story') { advanceStory(); return; }
+  if(state==='paused') { changeState('playing'); return; }
+  reset();
+  changeState('cutscene');
+};
+ui.trade.onclick=tradeWithVillager;
+ui.chest.onclick=openVillageChest;
+ui.mount.onclick=toggleHorse;
+ui.craft.onclick=()=>{
+  if(crafted||state!=='playing'||!inventory[7]||!inventory[8]) return;
+  inventory[7]--; inventory[8]--; crafted=true;
+  select(7);
+  ui.status.textContent='Flint and steel crafted. Right-click wood or the empty space above a block to light it.';
+};
+ui.pause.onclick=()=>sea?seaPause():changeState(state==='playing'?'paused':'playing');
+ui.mode.onclick=()=>{
+  placeMode=!placeMode;
+  ui.mode.setAttribute('aria-pressed',String(placeMode));
+  ui.mode.textContent=selected>=4?(placeMode?'Tap to use tool':'Tap to dig'):(placeMode?'Tap to dig':'Tap to place');
+};
+canvas.oncontextmenu=event=>event.preventDefault();
+canvas.onpointermove=event=>aim=point(event);
+canvas.onpointerleave=()=>aim=null;
+canvas.onpointerdown=event=>{
+  if(escapeRoom) {
+    if(escapeRoom.finale&&escapeRoom.mode==='play'&&event.button===0) {
+      if(escapeRoom.phase==='voyage') shootFinale(point(event));
+      if(escapeRoom.phase==='dragon') fireAwahuCannon(point(event));
+    }
+    return;
+  }
+  if(event.button!==0&&event.button!==2) return;
+  aim=point(event);
+  if(sea) {
+    if(sea.mode==='play') {
+      if(sea.phase==='chart') seaTakeChart(aim);
+      else seaFire(aim);
+    }
+    return;
+  }
+  if(state!=='playing') return;
+  const x=aim.x+camera.x, y=aim.y+camera.y;
+  if(event.button===0&&clickVillage(x,y)) return;
+  const touch=event.pointerType==='touch';
+  if(selected>=4 && (event.button===2 || (touch && !placeMode))) {
+    useTool(x,y);
+    return;
+  }
+  interact(x,y,event.button===2 || (touch && placeMode && selected<=3));
+};
+for(const button of document.querySelectorAll('.touch [data-key]')) {
+  button.onpointerdown=event=>{button.setPointerCapture(event.pointerId);keys.add(button.dataset.key);};
+  button.onpointerup=button.onpointercancel=button.onlostpointercapture=()=>keys.delete(button.dataset.key);
+}
+addEventListener('keydown',event=>{
+  if(freeMenu.open) return;
+  if(escapeRoom) {handleFinaleKey(event);return;}
+  if(sea) {
+    if(event.code==='Escape'&&!event.repeat) seaPause();
+    if(sea.mode==='play') {
+      if(seaMove.includes(event.code)) {event.preventDefault();keys.add(event.code);}
+      if(/^Digit[1-3]$/.test(event.code)) {sea.weapon=Number(event.code.slice(-1))-1;seaHud();}
+    }
+    return;
+  }
+  if(event.code==='Escape' && !event.repeat && ['playing','paused'].includes(state)) {
+    changeState(state==='playing'?'paused':'playing'); return;
+  }
+  if(state!=='playing') return;
+  if(movement.includes(event.code)) {event.preventDefault(); keys.add(event.code);}
+  if(event.code==='KeyH'&&!event.repeat) toggleHorse();
+  if(/^Digit[1-7]$/.test(event.code)) select(Number(event.code.slice(-1)));
+});
+addEventListener('keyup',event=>keys.delete(event.code));
+addEventListener('blur',()=>{if(escapeRoom) return;if(sea?.mode==='play') seaPause(); else if(!sea&&state==='playing') changeState('paused');});
+document.addEventListener('visibilitychange',()=>{if(escapeRoom) return;if(document.hidden){if(sea?.mode==='play') seaPause();else if(!sea&&state==='playing') changeState('paused');}});
+const seaUi=Object.fromEntries(['seaPick','landReturn','seaHud','seaHealth','seaTask','seaWeapons','seaTouch','seaGuide'].map(id=>[id,document.getElementById(id)]));
+const seaWeapons=[
+  {name:'Cannons',color:'#f6e2ab',damage:3,speed:570,cooldown:.58,radius:5},
+  {name:'Fire shot',color:'#ff8b45',damage:2,speed:420,cooldown:.85,radius:7,burn:3},
+  {name:'Fire arrows',color:'#ffcf73',damage:1,speed:670,cooldown:.24,radius:3,burn:1}
+];
+const seaMove=['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
+const seaStory={
+  opening:[
+    ['Part Two · Jacob Takes the Helm','After the castle, Will and Naomi took Lanea and Jacob to the coast. They had just cleared the harbor when two pirate cutters came out of the fog.'],
+    ['The Windward','Jacob knew the shoals from the harbor charts. Will handed him the helm. “I’ll tend the lines. Your mother and I will follow your lead.” Lanea took the lookout. Jacob turned the Windward into open water, where there was room to fight.']
+  ],
+  island:[
+    ['Halfway · The Light on Gull Rock','The first two cutters fell away, but the Windward drifted toward a reef. Jacob spotted a lantern on the old pilot’s dock. “There should be a tide chart in that sea chest,” Naomi said.'],
+    ['Find it, take it, use it','Sail to the dock on Gull Rock and click the sea chest to take the tide chart. Then follow its three tide markers in order to guide the Windward out of the reef.']
+  ],
+  channel:[
+    ['The Outer Channel','Jacob matched the lanterns to the chart and brought the Windward through a gap no wider than her sails. Then two more cutters turned into the channel. Jacob called out the range and kept the family’s ship clear of the rocks.']
+  ],
+  hero:[
+    ['Jacob Saved the Family','The last cutter struck its colors. Jacob had found the chart, steered them through the reef, and beaten four pirate boats. Will took his hand off the rail. “You brought all four of us through, Jacob. You saved your family.”'],
+    ['A Sail Above the Fog','Then Lanea went quiet. Beyond the channel stood a pirate ship so large its deck rose above the Windward’s mast. Naomi stayed beside Jacob while he called the crew to their stations.']
+  ],
+  ending:[
+    ['The Boarding','For ten seconds Jacob held them off. Then grappling lines caught the Windward. Naomi pushed Lanea back from the rail before the pirates seized her and hauled her aboard their ship.'],
+    ['Naomi Is Taken','Jacob cut the last line before the pirates could take anyone else. The Windward pulled free with Will, Lanea, and Jacob aboard. A lantern flashed on the huge ship’s stern as it vanished into the fog.'],
+    ['Part Three · The Search for Naomi','Jacob had already saved his family once. Now they had to find the pirate ship and bring Naomi home.']
+  ]
+};
+const tideMarkers=[{x:450,y:350},{x:615,y:275},{x:800,y:340}];
+const chartChest={x:748,y:296};
+let sea=null;
+function seaHud() {
+  seaUi.seaHealth.textContent='Windward hull '+Math.ceil(sea.hp)+'/12';
+  const tasks={
+    first:'Defeat the first two cutters',
+    chart:sea.chart?'Follow tide marker '+Math.min(3,sea.marker+1)+' of 3':'Sail to the dock and click the sea chest',
+    last:'Defeat the last two cutters',
+    flagship:'Hold off the flagship · '+Math.ceil(Math.max(0,10-sea.phaseTime))+'s'
+  };
+  seaUi.seaTask.textContent=tasks[sea.phase]+' · Cutters sunk '+sea.sunk+'/4';
+  [...seaUi.seaWeapons.children].forEach((button,index)=>button.setAttribute('aria-pressed',String(index===sea.weapon)));
+}
+function seaPanel(title,message,button) {
+  ui.overlay.hidden=false;
+  ui.overlay.dataset.story='';
+  ui.pause.disabled=true;
+  ui.heading.textContent=title;
+  ui.intro.textContent=message;
+  ui.start.textContent=button;
+}
+function seaTell(name,next) {
+  sea.mode='story';
+  sea.story=name;
+  sea.page=0;
+  sea.next=next;
+  keys.clear();
+  seaShowPage();
+}
+function seaShowPage() {
+  const [title,body]=seaStory[sea.story][sea.page];
+  seaPanel(title,body,sea.page===seaStory[sea.story].length-1?'Continue':'Next');
+}
+function seaContinue() {
+  if(sea.mode==='story') {
+    if(++sea.page<seaStory[sea.story].length) seaShowPage();
+    else sea.next();
+  } else if(sea.mode==='paused') {
+    seaPlay();
+  } else if(sea.mode==='lost') {
+    seaPhase(sea.phase);
+  } else if(sea.mode==='done') {
+    if(replaying) openFreePlay(); else startEscape();
+  }
+}
+function seaPlay() {
+  sea.mode='play';
+  ui.overlay.hidden=true;
+  delete ui.overlay.dataset.story;
+  ui.pause.disabled=false;
+  ui.pause.textContent='Pause';
+  keys.clear();
+  seaHud();
+}
+function seaPause() {
+  if(sea.mode==='paused') { seaPlay(); return; }
+  if(sea.mode!=='play') return;
+  sea.mode='paused';
+  keys.clear();
+  seaPanel('Paused','Jacob is holding the helm.','Resume');
+  ui.pause.disabled=false;
+  ui.pause.textContent='Resume';
+}
+function startSea() {
+  sea={x:190,y:290,hp:12,sunk:0,weapon:0,phase:'first',phaseTime:0,time:0,ready:0,boats:[],shots:[],flagship:null,chart:false,marker:0};
+  document.querySelector('main').dataset.chapter='sea';
+  seaUi.seaPick.hidden=true;
+  seaUi.landReturn.hidden=false;
+  ui.status.textContent='';
+  seaHud();
+  seaTell('opening',()=>seaPhase('first'));
+}
+function seaPhase(phase) {
+  Object.assign(sea,{phase,phaseTime:0,ready:0,x:190,y:290,hp:12,shots:[],boats:[],flagship:null});
+  if(phase==='first'||phase==='last') {
+    sea.sunk=phase==='first'?0:2;
+    sea.boats=[0,1].map(i=>({x:730+i*75,y:145+i*155,w:78,h:48,hp:phase==='first'?7:9,index:i,nextShot:1.5+i}));
+  }
+  if(phase==='chart') Object.assign(sea,{sunk:2,chart:false,marker:0});
+  if(phase==='flagship') sea.flagship={x:780,y:220,w:260,h:170,flash:0,nextShot:1.5};
+  seaPlay();
+}
+function leaveSea() {
+  sea=null;
+  delete document.querySelector('main').dataset.chapter;
+  seaUi.seaPick.hidden=false;
+  seaUi.landReturn.hidden=true;
+  if(state==='playing') { changeState('paused'); return; }
+  if(state==='story') { showChapter(chapter); return; }
+  if(state!=='ready') { changeState(state); return; }
+  changeState('ready');
+  ui.heading.textContent='The hillside is yours';
+  ui.intro.textContent='Will, a warrior of the valley, must find his family.';
+  ui.start.textContent='Start game';
+}
+function seaFire(target) {
+  if(sea.mode!=='play'||sea.time<sea.ready||sea.phase==='chart') return;
+  const weapon=seaWeapons[sea.weapon];
+  sea.ready=sea.time+weapon.cooldown;
+  seaLaunch(sea.x+35,sea.y-8,target.x,target.y,weapon);
+}
+function seaLaunch(x,y,tx,ty,weapon,hostile=false) {
+  const angle=Math.atan2(ty-y,tx-x);
+  sea.shots.push({x,y,vx:Math.cos(angle)*weapon.speed,vy:Math.sin(angle)*weapon.speed,weapon,hostile});
+}
+function seaTakeChart(target) {
+  if(sea.phase!=='chart'||sea.chart||Math.hypot(target.x-chartChest.x,target.y-chartChest.y)>28) return;
+  if(Math.hypot(sea.x-chartChest.x,sea.y-chartChest.y)>120) {
+    ui.status.textContent='Sail closer to the dock.';
+    return;
+  }
+  sea.chart=true;
+  ui.status.textContent='Tide chart found. Follow the numbered lantern buoys in order.';
+}
+function seaHits(shot,boat) {
+  const extra=shot.weapon.radius;
+  return Math.abs(shot.x-boat.x)<=boat.w/2+extra&&shot.y>=boat.y-boat.h-extra&&shot.y<=boat.y+10+extra;
+}
+function seaUpdate(dt) {
+  sea.time+=dt;
+  sea.phaseTime+=dt;
+  const dx=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
+  const dy=Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'));
+  const step=235*dt/(dx&&dy?Math.SQRT2:1);
+  sea.x=Math.min(885,Math.max(72,sea.x+dx*step));
+  sea.y=Math.min(425,Math.max(142,sea.y+dy*step));
+  if(sea.phase==='chart'&&sea.chart) {
+    const marker=tideMarkers[sea.marker];
+    if(Math.hypot(sea.x-marker.x,sea.y-marker.y)<36&&++sea.marker===tideMarkers.length) {
+      ui.status.textContent='';
+      seaTell('channel',()=>seaPhase('last'));
+      return;
+    }
+  }
+  for(const boat of sea.boats) {
+    boat.x=Math.max(480,boat.x-dt*(27+boat.index*8));
+    boat.y+=Math.sin(sea.phaseTime*2+boat.index*2)*34*dt;
+    if(boat.burn>0) {
+      const duration=Math.min(boat.burn,dt);
+      boat.burn-=duration;
+      boat.hp-=duration*1.5;
+    }
+    if(boat.hp>0&&sea.phaseTime>=boat.nextShot) {
+      seaLaunch(boat.x-28,boat.y-7,sea.x,sea.y-16,{speed:245,radius:5,color:'#f08a68'},true);
+      boat.nextShot+=2.2;
+    }
+  }
+  if(sea.flagship) {
+    const ship=sea.flagship;
+    ship.x=Math.max(695,780-sea.phaseTime*8);
+    ship.flash=Math.max(0,ship.flash-dt);
+    if(sea.phaseTime>=ship.nextShot) {
+      seaLaunch(ship.x-100,ship.y-15,sea.x,sea.y-15,{speed:270,radius:7,color:'#f08a68'},true);
+      ship.nextShot+=1.8;
+    }
+  }
+  sea.shots=sea.shots.filter(shot=>{
+    shot.x+=shot.vx*dt;
+    shot.y+=shot.vy*dt;
+    if(shot.x<-12||shot.x>972||shot.y<-12||shot.y>492) return false;
+    if(shot.hostile) {
+      if(!seaHits(shot,{x:sea.x,y:sea.y,w:114,h:58})) return true;
+      sea.hp=Math.max(sea.flagship?1:0,sea.hp-1);
+      return false;
+    }
+    const boat=sea.boats.find(vessel=>vessel.hp>0&&seaHits(shot,vessel));
+    if(boat) {
+      boat.hp-=shot.weapon.damage;
+      boat.burn=Math.max(boat.burn??0,shot.weapon.burn??0);
+      return false;
+    }
+    if(sea.flagship&&seaHits(shot,sea.flagship)) {
+      sea.flagship.flash=.2;
+      return false;
+    }
+    return true;
+  });
+  const survivors=sea.boats.filter(boat=>boat.hp>0);
+  sea.sunk+=sea.boats.length-survivors.length;
+  sea.boats=survivors;
+  if(sea.hp<=0) {
+    sea.mode='lost';
+    keys.clear();
+    seaPanel('The Windward is taking water','Try the encounter again from the start.','Retry encounter');
+  } else if(sea.phase==='first'&&sea.sunk===2) {
+    seaTell('island',()=>seaPhase('chart'));
+  } else if(sea.phase==='last'&&sea.sunk===4) {
+    seaTell('hero',()=>seaPhase('flagship'));
+  } else if(sea.phase==='flagship'&&sea.phaseTime>=10) {
+    seaTell('ending',()=>{
+      sea.mode='done';
+      seaCompletePanel();
+    });
+  }
+  seaHud();
+}
+function seaCompletePanel() {
+  seaPanel('Part Two complete','Jacob saved the family at sea. Lanea is ready to go after Naomi.',replaying?'Free Play':'Continue to Part Three');
+}
+function seaShip(x,y,scale,enemy,flagship=false,flash=false) {
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.scale(scale,scale);
+  ctx.fillStyle=flash?'#986152':enemy?'#382940':'#664233';
+  ctx.beginPath();ctx.moveTo(-65,-13);ctx.lineTo(65,-13);ctx.lineTo(48,8);ctx.lineTo(-43,8);ctx.fill();
+  rect(-55,-16,110,4,'#b2875c');
+  rect(-2,-78,4,63,'#b48d64');
+  ctx.fillStyle=enemy?'#ba6470':'#ece1b7';
+  ctx.beginPath();ctx.moveTo(4,-70);ctx.lineTo(43,-26);ctx.lineTo(4,-26);ctx.fill();
+  if(flagship) {
+    rect(-32,-70,3,54,'#b48d64');
+    rect(-52,-64,20,30,'#9c566c');
+    rect(-33,-79,27,8,'#272133');
+  }
+  for(const port of [-33,-13,7,27]) rect(port,-9,7,5,'#211e26');
+  ctx.restore();
+}
+function drawSea() {
+  const sky=ctx.createLinearGradient(0,0,0,480);
+  sky.addColorStop(0,'#283856');sky.addColorStop(.42,'#8496a0');sky.addColorStop(1,'#164c5a');
+  rect(0,0,960,480,sky);
+  rect(0,122,960,358,'#23596b');
+  for(let row=0;row<15;row++) {
+    for(let x=0;x<960;x+=65) {
+      const wave=x+(row%2)*33+Math.sin(sea.time*1.9+x*.02+row)*12;
+      rect(wave,134+row*24,22+(row%3)*8,2,row%2?'#397488':'#4a8190');
+    }
+  }
+  if(sea.phase==='chart') {
+    ctx.fillStyle='#506d59';
+    ctx.beginPath();ctx.ellipse(805,231,127,65,0,0,Math.PI*2);ctx.fill();
+    rect(730,247,36,64,'#8f6849');
+    for(let y=252;y<310;y+=9) rect(730,y,36,2,'#b5855a');
+    structureLabel('Gull Rock',790,228);
+    rect(chartChest.x-13,chartChest.y-10,26,15,sea.chart?'#645347':'#c68a47');
+    rect(chartChest.x-3,chartChest.y-5,6,7,'#ffe297');
+    if(!sea.chart) structureLabel('Sea chest',chartChest.x-22,chartChest.y-16);
+    if(sea.chart) tideMarkers.forEach((marker,index)=>{
+      rect(marker.x-5,marker.y-8,10,16,index===sea.marker?'#ffd982':'#73948b');
+      structureLabel(String(index+1),marker.x-3,marker.y-13);
+    });
+  }
+  for(const boat of sea.boats) {
+    seaShip(boat.x,boat.y,.62,true);
+    rect(boat.x-25,boat.y-57,50,4,'#292c3b');
+    rect(boat.x-25,boat.y-57,50*boat.hp/(sea.phase==='first'?7:9),4,'#feb387');
+    if(boat.burn>0) rect(boat.x+10,boat.y-19-Math.sin(sea.time*18)*4,8,14,'#ffae54');
+  }
+  if(sea.flagship) {
+    seaShip(sea.flagship.x,sea.flagship.y,2,true,true,sea.flagship.flash>0);
+    structureLabel('The Goliath',sea.flagship.x-33,sea.flagship.y-168);
+    if(sea.phaseTime>7.5&&sea.mode==='play') {
+      const span=sea.flagship.x-sea.x;
+      ctx.strokeStyle='#c89c74';
+      ctx.beginPath();ctx.moveTo(sea.x,sea.y-10);ctx.lineTo(sea.x+span*.75,sea.flagship.y-22);ctx.stroke();
+    }
+    if(sea.story==='ending'||sea.mode==='done') {
+      drawFamily(family[0],sea.flagship.x-46,sea.flagship.y-28,true);
+    }
+  }
+  seaShip(sea.x,sea.y,1,false);
+  rect(sea.x+22,sea.y-27,8,12,'#ceac79');
+  rect(sea.x+23,sea.y-20,7,6,'#4a848c');
+  structureLabel('Jacob',sea.x+13,sea.y-32);
+  for(const shot of sea.shots) {
+    ctx.fillStyle=shot.weapon.color;
+    ctx.beginPath();ctx.arc(shot.x,shot.y,shot.weapon.radius,0,Math.PI*2);ctx.fill();
+  }
+}
+seaWeapons.forEach((weapon,index)=>{
+  const button=document.createElement('button');
+  button.textContent=(index+1)+' · '+weapon.name;
+  button.onclick=()=>{sea.weapon=index;seaHud();};
+  seaUi.seaWeapons.append(button);
+});
+seaUi.seaPick.onclick=()=>{replaying=false;startSea();};
+seaUi.landReturn.onclick=leaveSea;
+
+const escapeUi=Object.fromEntries(['escapePick','escapeReturn','escapeTask','escapeActions','escapeClues','escapeGuide'].map(id=>[id,document.getElementById(id)]));
+const escapeStory={
+  opening:[
+    ['Part Three · Lanea Takes the Lead','Near midnight, the family caught sight of the Goliath moored at a sheltered cove. Lanea recognized the lantern that had flashed as the ship pulled away. “Mom wanted us to see it,” she said.'],
+    ['The Way Below','Will started toward the gangplank, but Lanea spotted a cargo hatch just above the water. Jacob brought the Windward alongside. “You found our way in,” Will told her. “We trust you. Lead.”']
+  ],
+  middle:[
+    ['The Purser’s Cabin','The hatch swung inward. Lanea found a purser’s cabin with a royal seal on the desk and a cargo book beside it. A trail of wet footprints led to a locked door.'],
+    ['What the Pirates Wanted','Lanea read the ledger aloud. The captain had written that Naomi’s beauty far surpassed anyone else’s in the land. He thought he could sell her to the king for a fortune.'],
+    ['What Holds Us Together','Jacob went quiet. Lanea put a hand on his shoulder. “They put a price on Mom because they don’t know her. We know who she is, and we’re going to bring her home.” Will handed Lanea the ship’s plans. “Tell us what you need.”']
+  ],
+  lower:[
+    ['The Door Below Deck','The old bell rang through the timbers, and the door unlocked. From below, Lanea heard Naomi calling out. “I’m here,” Naomi said. “The captain locked the cell with four carved blocks.”']
+  ],
+  ending:[
+    ['Lanea Opens the Cell','The final block slid into place, and the bolts drew back. Naomi stepped out and wrapped both arms around Lanea. “I knew you’d come,” she said. “I never stopped listening for you.”'],
+    ['Back to the Windward','Lanea led the family back through the cargo hatch. Jacob caught the rope, Will steadied the boat, and Naomi climbed aboard. The captain’s ledger lay open to the page with the royal seal. Whatever the pirates had promised the king, the family would face what came next together.']
+  ]
+};
+const escapeBlocks=[
+  {name:'Tower',symbol:'▥',color:'#a196ad'},
+  {name:'Star',symbol:'✦',color:'#f4ca72'},
+  {name:'Wave',symbol:'≈',color:'#75c9d2'},
+  {name:'Anchor',symbol:'⚓',color:'#c0987a'}
+];
+const lockOrder=['Wave','Star','Anchor','Tower'];
+let escapeRoom=null;
+function startEscape() {
+  escapeRoom={phase:'hatch',mode:'story',found:new Set(),picked:[],hint:0,page:0};
+  document.querySelector('main').dataset.chapter='escape';
+  escapeUi.escapePick.hidden=true;
+  escapeUi.escapeReturn.hidden=false;
+  escapeUi.escapeTask.textContent='';
+  escapeUi.escapeClues.textContent='';
+  ui.status.textContent='';
+  seaUi.seaPick.hidden=true;
+  seaUi.landReturn.hidden=true;
+  escapeTell('opening',()=>enterEscapeRoom('hatch'));
+}
+function leaveEscape() {
+  finalePick.hidden=false;
+  if(escapeRoom.finale&&previousEscape) {
+    escapeRoom=previousEscape;
+    previousEscape=null;
+    if(escapeRoom.mode==='done') escapeCompletePanel();
+    else if(escapeRoom.mode==='story') escapeShowPage();
+    else enterEscapeRoom(escapeRoom.phase);
+    return;
+  }
+  escapeRoom=null;
+  escapeUi.escapePick.hidden=false;
+  escapeUi.escapeReturn.hidden=true;
+  if(sea?.mode==='done') {
+    document.querySelector('main').dataset.chapter='sea';
+    seaUi.landReturn.hidden=false;
+    seaCompletePanel();
+  } else if(sea) {
+    document.querySelector('main').dataset.chapter='sea';
+    seaUi.landReturn.hidden=false;
+    if(sea.mode==='play') seaPause();
+    else if(sea.mode==='story') seaShowPage();
+    else if(sea.mode==='paused') seaPanel('Paused','Jacob is holding the helm.','Resume');
+    else seaPanel('The Windward is taking water','Try the encounter again from the start.','Retry encounter');
+  } else {
+    leaveSea();
+  }
+}
+function escapeTell(name,next) {
+  escapeRoom.mode='story';
+  escapeRoom.story=name;
+  escapeRoom.page=0;
+  escapeRoom.next=next;
+  keys.clear();
+  escapeUi.escapeActions.replaceChildren();
+  escapeShowPage();
+}
+function escapeShowPage() {
+  const lines=escapeStory[escapeRoom.story];
+  const [title,body]=lines[escapeRoom.page];
+  seaPanel(title,body,escapeRoom.page===lines.length-1?'Continue':'Next');
+}
+function escapeContinue() {
+  if(escapeRoom.mode==='retryDragon') { beginAwahuBattle(); return; }
+  if(escapeRoom.mode==='done') {
+    if(escapeRoom.finale||replaying) openFreePlay();
+    else startFinale();
+    return;
+  }
+  if(escapeRoom.mode!=='story') return;
+  if(++escapeRoom.page<escapeStory[escapeRoom.story].length) escapeShowPage();
+  else escapeRoom.next();
+}
+function enterEscapeRoom(phase) {
+  escapeRoom.mode='play';
+  escapeRoom.phase=phase;
+  escapeRoom.hint=0;
+  ui.overlay.hidden=true;
+  delete ui.overlay.dataset.story;
+  ui.status.textContent='';
+  renderEscapeActions();
+}
+function escapeButton(label,action,disabled=false) {
+  const button=document.createElement('button');
+  button.textContent=label;
+  button.disabled=disabled;
+  button.onclick=()=>{if(escapeRoom?.mode==='play') action();};
+  escapeUi.escapeActions.append(button);
+}
+function addEscapeHint(text) {
+  escapeRoom.hint++;
+  escapeUi.escapeClues.textContent=text;
+}
+function renderEscapeActions() {
+  escapeUi.escapeActions.replaceChildren();
+  const {phase,found,picked}=escapeRoom;
+  if(phase==='hatch') {
+    escapeUi.escapeTask.textContent='1 of 3 · The cargo hatch';
+    escapeUi.escapeClues.textContent='“I have teeth that bite no one. Turn me once and a door opens. What am I?”';
+    ['Comb','Key','Saw'].forEach(answer=>escapeButton(answer,()=>{
+      if(answer==='Key') {
+        escapeRoom.phase='cabin';
+        escapeTell('middle',()=>enterEscapeRoom('cabin'));
+      } else {
+        ui.status.textContent=answer+' has teeth. What can you turn to open a lock?';
+      }
+    }));
+    return;
+  }
+  if(phase==='cabin') {
+    escapeUi.escapeTask.textContent='2 of 3 · The purser’s cabin';
+    escapeUi.escapeClues.textContent=found.size<2?'Search the desk and the ship’s plans for clues.':
+      'The ship’s plans show the bell rope opens the lower deck. The ledger says, “The wave comes before the star. The tower is last.”';
+    escapeButton('Inspect the ledger',()=>{
+      found.add('ledger');
+      ui.status.textContent='Under the royal seal: “The wave comes before the star. The tower is last.”';
+      renderEscapeActions();
+    },found.has('ledger'));
+    escapeButton('Unroll the ship’s plans',()=>{
+      found.add('plans');
+      ui.status.textContent='A line runs from the bell rope to the lower-deck latch.';
+      renderEscapeActions();
+    },found.has('plans'));
+    escapeButton('Pull the bell rope',()=>{
+      escapeRoom.phase='cell';
+      escapeTell('lower',()=>enterEscapeRoom('cell'));
+    },found.size<2);
+    return;
+  }
+  escapeUi.escapeTask.textContent='3 of 3 · Naomi’s cell';
+  escapeUi.escapeClues.textContent='Ledger: The wave comes before the star. The tower is last. Naomi: “The anchor goes immediately after the star.”';
+  escapeBlocks.forEach(block=>escapeButton(block.symbol+' '+block.name,()=>{
+    picked.push(block.name);
+    renderEscapeActions();
+  },picked.includes(block.name)||picked.length===4));
+  escapeButton('Undo last block',()=>{picked.pop();renderEscapeActions();},picked.length===0);
+  escapeButton('Try the lock',()=>{
+    const matches=picked.filter((name,index)=>name===lockOrder[index]).length;
+    if(matches===lockOrder.length) {
+      escapeRoom.phase='freed';
+      escapeTell('ending',()=>{
+        escapeRoom.mode='done';
+        escapeCompletePanel();
+      });
+    } else {
+      ui.status.textContent=matches+' of 4 blocks are in the right slots. Undo blocks to try another order.';
+    }
+  },picked.length!==4);
+  escapeButton('Hint',()=>addEscapeHint(escapeRoom.hint===0?
+    'The star and anchor go side by side, in that order.':
+    'Put the wave first and the tower last. Which two blocks fit between them?'));
+}
+function escapeCompletePanel() {
+  escapeUi.escapeTask.textContent='Naomi is free';
+  escapeUi.escapeClues.textContent='';
+  seaPanel('Part Three complete','Lanea brought Naomi home to the Windward. The royal seal points toward the final chapter.',replaying?'Free Play':'Continue to Part Four');
+}
+function drawEscape() {
+  const phase=escapeRoom.phase;
+  const palette=phase==='hatch'?['#172333','#493748']:phase==='cabin'?['#32242e','#795440']:['#1d2939','#483749'];
+  const glow=ctx.createLinearGradient(0,0,960,480);
+  glow.addColorStop(0,palette[0]);glow.addColorStop(1,palette[1]);
+  rect(0,0,960,480,glow);
+  for(let y=42;y<390;y+=27) {
+    rect(0,y,960,2,'#493440');
+    for(let x=(y%2)*70;x<960;x+=140) rect(x,y,2,27,'#443440');
+  }
+  rect(0,390,960,90,'#281f2d');
+  for(let x=0;x<960;x+=64) rect(x,391,2,89,'#52404b');
+  for(const x of [98,838]) {
+    rect(x,100,10,263,'#58404b');
+    rect(x-12,134,34,46,'#ba7950');
+    rect(x-6,140,22,34,'#f9d486');
+  }
+  if(phase==='hatch') {
+    rect(325,105,310,285,'#2a2333');
+    rect(343,123,274,267,'#725047');
+    for(let x=350;x<613;x+=38) rect(x,124,2,265,'#4c3541');
+    rect(343,168,274,9,'#393442');rect(343,323,274,9,'#393442');
+    rect(459,225,42,42,'#ad7854');rect(477,239,6,17,'#211d2b');
+    structureLabel('Cargo hatch',449,105);
+  } else if(phase==='cabin') {
+    rect(300,287,350,17,'#9e6d50');
+    rect(316,304,16,86,'#674546');rect(615,304,16,86,'#674546');
+    rect(365,248,105,34,'#d1a976');rect(367,254,99,2,'#f4d69b');
+    rect(447,262,13,13,'#a14e56');
+    rect(514,255,79,24,'#bca171');rect(577,255,13,24,'#dfc38c');
+    rect(709,112,6,181,'#b28f6f');rect(704,280,16,14,'#d8b28a');
+    structureLabel('Royal ledger',370,240);structureLabel('Ship’s plans',514,243);structureLabel('Bell rope',690,311);
+  } else {
+    rect(597,98,239,292,'#211e2d');
+    drawFamily(family[0],phase==='freed'?557:716,390,true);
+    if(phase!=='freed') {
+      for(let x=610;x<836;x+=32) rect(x,98,9,291,'#807783');
+      rect(597,133,239,12,'#998693');rect(597,334,239,12,'#998693');
+    }
+    rect(249,210,324,105,'#413847');
+    for(let i=0;i<4;i++) {
+      const x=267+i*75;
+      const block=escapeBlocks.find(entry=>entry.name===escapeRoom.picked[i]);
+      rect(x,229,61,65,'#241f2a');
+      if(block) {
+        rect(x+5,234,51,55,block.color);
+        structureLabel(block.name,x+7,267);
+      } else structureLabel(String(i+1),x+26,268);
+    }
+    structureLabel(phase==='freed'?'Cell unlocked':'Carved block lock',352,196);
+  }
+  drawFamily(family[1],200,390,true);
+}
+escapeUi.escapePick.onclick=()=>{replaying=false;startEscape();};
+escapeUi.escapeReturn.onclick=leaveEscape;
+
+const finalePick=document.getElementById('finalePick');
+const finaleTrials=[
+  {
+    title:'1 of 4 · Read the history',
+    text:'At the first stone Naomi read how Awahu’s founders escaped forced labor. One family hid food, another built a boat, and a third lit a lamp to guide it through the reef. God heard them in their trouble. They carried one another to safety.',
+    question:'Read the first stone before you continue.'
+  },
+  {
+    title:'2 of 4 · Remember the history',
+    text:'The next stone had three empty spaces. Naomi needed to remember what the islanders shared and the order in which they shared it.',
+    question:'Which comes first, second, and third?',
+    choices:['Food → Boat → Lamp','Lamp → Food → Boat','Boat → Lamp → Food'],
+    answer:0,
+    hint:'First they packed what would keep them fed. Next they built what would carry them. Last they lit what would guide them.'
+  },
+  {
+    title:'3 of 4 · Interpret the history',
+    text:'The builders left a boat for strangers they would never meet. Naomi thought of the Exodus and of Jesus teaching his followers to love their neighbors. The freedom Awahu’s founders received became something they passed on.',
+    question:'What does the boat left on the shore mean?',
+    choices:['Keep the boat for your own family','Use what you have to help others reach freedom','Wait for someone else to help'],
+    answer:1,
+    hint:'The founders shared what God had given them with people they did not even know.'
+  },
+  {
+    title:'4 of 4 · Honor those who came before',
+    text:'At the last stone Naomi thanked God for the people whose faith and work had made a way for her. She remembered God’s promise to be with his people through the waters. Will, Jacob, and Lanea were behind the iron gate. Beside it hung the old lantern.',
+    question:'How will Naomi honor what the founders handed down?',
+    choices:['Leave the lantern where it hangs','Light the lantern and make a way for everyone','Take the lantern and sail alone'],
+    answer:1,
+    hint:'Honor their work by using it to make a way for someone else.'
+  }
+];
+Object.assign(escapeStory,{
+  finaleOpening:[
+    ['Part Four · Naomi Takes the Lead','The royal seal led the family to a maze cut into the cliffs. They went in together, but the passages shifted. On the other side of a two-way mirror, Lanea saw Naomi and called out. She struck the glass. From her side, it wouldn’t break.'],
+    ['Jacob’s Mace','Naomi gripped the mace Jacob had given her back in their first adventure. She could see Will and both children in the glass. When they didn’t answer, she drew back and swung.']
+  ],
+  finaleMirror:[
+    ['Behind the Glass','The glass shattered from Naomi’s side. The figures vanished with it. The maze had shown her a reflection of her family. Behind the mirror lay a folded note.'],
+    ['The Island of Awahu','The note read: “Will, Jacob, and Lanea are stranded on the deserted island of Awahu. They have been put in chains at the old gate. One cutter guards the approach.” Naomi tucked the note into her pocket and took the small boat.']
+  ],
+  finaleIsland:[
+    ['The Old Ways of Awahu','The cutter burned and sank. Naomi brought her boat into the empty harbor. Four stones marked the old path to the gate. She would read the history, remember it, interpret it, and honor those whose faith and work had made her journey possible.']
+  ],
+  finaleDragon:[
+    ['The Dragon of Awahu','Naomi lit the old lantern. Its light reached the gate, and a dragon twice the size of the one Will had faced rose from the cliffs. Will, Jacob, and Lanea could see her through the iron bars.'],
+    ['Naomi’s Fire Cannon','Beside the lantern stood the islanders’ old fire cannon. Naomi rolled it into the open. “I see you,” she called to her family. “Stay low. I’m bringing you home.”']
+  ],
+  finaleEnding:[
+    ['Naomi Brings Them Out','Naomi’s last shot struck the dragon as it swooped toward the gate. It fell beyond the cliffs. With the fire fading, Naomi ran to the iron bars and drove Jacob’s mace into the rusted latch. It gave way. She freed Will, Jacob, and Lanea from their chains. Then she led them down the path the founders had cut for those who would come after them.'],
+    ['The Promised Land','All four climbed into the small boat. Naomi took the tiller as the sun dropped toward the sea. They thanked God for keeping them through the waters and for the people who had made a way before them. Together they sailed toward the promised land.']
+  ]
+});
+let previousEscape=null;
+function startFinale() {
+  if(escapeRoom&&!escapeRoom.finale) previousEscape=escapeRoom;
+  escapeRoom={finale:true,phase:'mirror',mode:'story',broken:false,trial:0,read:false,sunset:0};
+  document.querySelector('main').dataset.chapter='escape';
+  finalePick.hidden=true;
+  escapeUi.escapePick.hidden=true;
+  escapeUi.escapeReturn.hidden=false;
+  seaUi.seaPick.hidden=true;
+  seaUi.landReturn.hidden=true;
+  escapeUi.escapeTask.textContent='';
+  escapeUi.escapeClues.textContent='';
+  ui.status.textContent='';
+  escapeTell('finaleOpening',()=>finalePlay('mirror'));
+}
+function finalePlay(phase) {
+  escapeRoom.phase=phase;
+  escapeRoom.mode='play';
+  if(phase==='voyage') {
+    escapeRoom.boat={x:130,y:330};
+    escapeRoom.cutter={x:610,y:290,w:78,h:48};
+    escapeRoom.weapon=0;
+    escapeRoom.shot=null;
+    escapeRoom.burn=0;
+    escapeRoom.sunk=false;
+  }
+  keys.clear();
+  ui.overlay.hidden=true;
+  delete ui.overlay.dataset.story;
+  ui.status.textContent='';
+  finaleActions();
+}
+function breakFinaleMirror() {
+  if(escapeRoom.broken) return;
+  escapeRoom.broken=true;
+  escapeTell('finaleMirror',()=>finalePlay('voyage'));
+}
+function finaleActions() {
+  const room=escapeRoom;
+  escapeUi.escapeActions.replaceChildren();
+  if(room.phase==='mirror') {
+    escapeUi.escapeTask.textContent='The two-way mirror';
+    escapeUi.escapeClues.textContent='Lanea could not break it from her side. Swing Jacob’s mace from Naomi’s side.';
+    escapeButton('Swing Jacob’s mace',breakFinaleMirror);
+    return;
+  }
+  if(room.phase==='voyage') {
+    escapeUi.escapeTask.textContent='Sail to Awahu';
+    escapeUi.escapeClues.textContent='WASD or arrows to steer. Click the cutter to fire. Use 1 for cannons or 2 for fire blasters.';
+    ['Cannons','Fire blasters'].forEach((name,index)=>escapeButton(name,()=>{
+      room.weapon=index;
+      finaleActions();
+    },room.weapon===index));
+    for(const [label,dx,dy] of [['Left',-1,0],['Right',1,0],['Up',0,-1],['Down',0,1]]) {
+      escapeButton(label,()=>moveFinaleBoat(dx*40,dy*40));
+    }
+    return;
+  }
+  if(room.phase==='dragon') {
+    awahuBattleHud();
+    escapeUi.escapeClues.textContent='Move with WASD or arrows. Click to aim the fire cannon, or use Fire cannon to shoot at the dragon. Dodge the giant fireballs.';
+    escapeButton('Fire cannon',()=>{
+      const {dragon}=room.fight;
+      fireAwahuCannon({x:dragon.x+dragon.w/2,y:dragon.y+dragon.h/2});
+    });
+    for(const [label,dx,dy] of [['Left',-1,0],['Right',1,0],['Up',0,-1],['Down',0,1]]) {
+      escapeButton(label,()=>moveAwahuCannon(dx*38,dy*38));
+    }
+    return;
+  }
+  const trial=finaleTrials[room.trial];
+  escapeUi.escapeTask.textContent=trial.title;
+  escapeUi.escapeClues.textContent=trial.question;
+  if(room.trial===0) {
+    escapeButton(room.read?'Continue to the next stone':'Read the first stone',()=>{
+      if(room.read) {nextFinaleTrial();return;}
+      room.read=true;
+      finaleActions();
+    });
+    if(room.read) escapeUi.escapeClues.textContent=trial.text;
+    return;
+  }
+  escapeUi.escapeClues.textContent=trial.text+' '+trial.question;
+  trial.choices.forEach((choice,index)=>escapeButton(choice,()=>{
+    if(index===trial.answer) nextFinaleTrial();
+    else ui.status.textContent='Read the stone again. '+trial.hint;
+  }));
+  escapeButton('Hint',()=>{ui.status.textContent=trial.hint;});
+}
+function nextFinaleTrial() {
+  if(++escapeRoom.trial<finaleTrials.length) {
+    ui.status.textContent='';
+    finaleActions();
+    return;
+  }
+  escapeUi.escapeTask.textContent='';
+  escapeUi.escapeClues.textContent='';
+  ui.status.textContent='';
+  escapeTell('finaleDragon',beginAwahuBattle);
+}
+function moveFinaleBoat(dx,dy) {
+  const boat=escapeRoom.boat;
+  boat.x=Math.max(72,Math.min(883,boat.x+dx));
+  boat.y=Math.max(185,Math.min(425,boat.y+dy));
+}
+function shootFinale(target) {
+  const room=escapeRoom;
+  if(room.shot||room.burn||room.sunk) return;
+  const x=room.boat.x+36,y=room.boat.y-10;
+  const angle=Math.atan2(target.y-y,target.x-x);
+  const speed=room.weapon?620:490;
+  room.shot={x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,weapon:{radius:room.weapon?8:5}};
+}
+function updateFinale(dt) {
+  const room=escapeRoom;
+  if(room.mode==='sunset') {
+    room.sunset+=dt;
+    if(room.sunset>=5) {
+      room.mode='done';
+      unlockFreePlay();
+      seaPanel('WillCraft complete','Naomi brought Will, Jacob, and Lanea to safety. You can now replay any chapter in Free Play.','Free Play');
+    }
+    return;
+  }
+  if(room.mode!=='play'||!['voyage','dragon'].includes(room.phase)) return;
+  const dx=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
+  const dy=Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'));
+  if(room.phase==='dragon') { updateAwahuBattle(dt,dx,dy); return; }
+  moveFinaleBoat(dx*235*dt,dy*235*dt);
+  if(room.shot) {
+    const shot=room.shot;
+    shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
+    if(seaHits(shot,room.cutter)) {
+      room.shot=null;
+      room.burn=.01;
+      ui.status.textContent='Direct hit. The cutter is on fire.';
+    } else if(shot.x<0||shot.x>960||shot.y<0||shot.y>480) room.shot=null;
+  }
+  if(room.burn&&!room.sunk) {
+    room.burn+=dt;
+    if(room.burn>=1.35) {
+      room.sunk=true;
+      ui.status.textContent='The cutter sank. Sail to the dock at the right edge.';
+    }
+  }
+  if(room.sunk&&room.boat.x>=820) {
+    room.phase='island';
+    escapeTell('finaleIsland',()=>finalePlay('island'));
+  }
+}
+function drawFinale() {
+  const room=escapeRoom;
+  const sky=ctx.createLinearGradient(0,0,0,480);
+  const sunset=room.phase==='sunset';
+  sky.addColorStop(0,sunset?'#452d54':'#26344b');
+  sky.addColorStop(.55,sunset?'#f4aa70':'#788c99');
+  sky.addColorStop(1,sunset?'#922f53':'#253f48');
+  rect(0,0,960,480,sky);
+  if(room.phase==='mirror') {
+    rect(0,391,960,89,'#332c3b');
+    for(let y=55;y<375;y+=35) rect(0,y,960,2,'#424353');
+    rect(327,72,308,315,'#84665f');
+    rect(340,85,282,289,room.broken?'#202832':'#7895a4');
+    if(!room.broken) {
+      for(let i=0;i<family.length;i++) {
+        if(i===0) continue;
+        drawFamily(family[i],399+i*48,320,true);
+      }
+      drawFamily({name:'Will',height:34,color:'#668b91'},399,320,true);
+    } else {
+      ctx.strokeStyle='#9cb8c2';
+      for(const x of [350,380,430,530,580,610]) {
+        ctx.beginPath();ctx.moveTo(480,234);ctx.lineTo(x,92);ctx.stroke();
+      }
+      rect(465,313,34,20,'#efcb8e');
+    }
+    drawFamily(family[0],248,390,true);
+    rect(266,366,21,5,'#a17655');rect(285,361,9,14,'#a4a9aa');
+    return;
+  }
+  if(room.phase==='dragon') { drawAwahuBattle(); return; }
+  if(room.phase==='island') {
+    rect(0,344,960,136,'#3d5951');
+    rect(0,388,960,92,'#655745');
+    for(let i=0;i<4;i++) {
+      const x=260+i*133;
+      rect(x,247,66,140,i===room.trial?'#c2a777':'#746e6b');
+      rect(x+8,256,50,5,'#ddd2a1');
+      structureLabel(String(i+1),x+26,281);
+    }
+    if(room.trial===3) {
+      const captives=[{name:'Will',height:34,color:'#668b91'},family[1],family[2]];
+      rect(785,292,158,96,'#292934');
+      captives.forEach((member,i)=>drawFamily(member,798+i*45,386,true));
+      for(let x=791;x<943;x+=22) rect(x,292,4,96,'#909095');
+      rect(785,299,158,5,'#909095');
+      rect(773,321,10,15,'#f1bd70');
+    }
+    drawFamily(family[0],164,388,true);
+    structureLabel('Awahu',442,198);
+    return;
+  }
+  if(sunset) {
+    ctx.fillStyle='#ffd697';
+    ctx.beginPath();ctx.arc(704,241,65,0,Math.PI*2);ctx.fill();
+  }
+  rect(0,260,960,220,sunset?'#743c59':'#315b72');
+  for(let i=0;i<9;i++) for(let x=0;x<960;x+=74) {
+    rect(x+(i%2)*37,270+i*24,36,2,sunset?'#bd746e':'#55859a');
+  }
+  if(sunset) {
+    const x=220+room.sunset*92;
+    seaShip(x,330,.72,false);
+    const passengers=[family[0],{name:'Will',height:34,color:'#668b91'},family[1],family[2]];
+    passengers.forEach((member,i)=>drawFamily(member,x-33+i*18,320));
+    return;
+  }
+  rect(866,236,94,102,'#88765a');
+  rect(818,303,79,15,'#ae8960');
+  structureLabel('Awahu dock',814,295);
+  if(room.cutter&&!room.sunk) {
+    const y=room.cutter.y+room.burn*24;
+    seaShip(room.cutter.x,y,.62,true);
+    if(room.burn) {
+      rect(room.cutter.x-20,y-40,40,25,'#e86c4b');
+      rect(room.cutter.x-10,y-50,20,33,'#ffb455');
+    }
+  }
+  if(room.boat) {
+    seaShip(room.boat.x,room.boat.y,.83,false);
+    drawFamily(family[0],room.boat.x+16,room.boat.y-13,true);
+  }
+  if(room.shot) {
+    const {x,y,weapon}=room.shot;
+    rect(x-weapon.radius,y-weapon.radius,weapon.radius*2,weapon.radius*2,room.weapon?'#ffa851':'#e4dfc5');
+  }
+}
+function handleFinaleKey(event) {
+  if(!escapeRoom.finale||escapeRoom.mode!=='play'||!['voyage','dragon'].includes(escapeRoom.phase)) return;
+  if(seaMove.includes(event.code)) {event.preventDefault();keys.add(event.code);}
+  if(escapeRoom.phase==='voyage'&&(event.code==='Digit1'||event.code==='Digit2')) {
+    escapeRoom.weapon=Number(event.code.at(-1))-1;
+    finaleActions();
+  }
+}
+function beginAwahuBattle() {
+  const room=escapeRoom;
+  room.fight={
+    time:0,nextCannon:0,hull:8,flash:0,
+    dragon:{x:634,y:105,w:136*2,h:68*2,hp:dragonType.hp*2,nextFire:null,flash:0},
+    cannon:{x:345,y:354},shots:[]
+  };
+  finalePlay('dragon');
+}
+function awahuBattleHud() {
+  const {dragon,hull}=escapeRoom.fight;
+  escapeUi.escapeTask.textContent='Awahu’s Dragon · '+dragon.hp+'/'+(dragonType.hp*2)+' health · Naomi '+hull+'/8';
+}
+function moveAwahuCannon(dx,dy) {
+  const cannon=escapeRoom.fight.cannon;
+  cannon.x=Math.max(70,Math.min(705,cannon.x+dx));
+  cannon.y=Math.max(280,Math.min(427,cannon.y+dy));
+}
+function fireAwahuCannon(target) {
+  const fight=escapeRoom.fight;
+  if(fight.time<fight.nextCannon) return;
+  fight.nextCannon=fight.time+.55;
+  const {x,y}=fight.cannon;
+  const angle=Math.atan2(target.y-y,target.x-x);
+  fight.shots.push({x,y,dx:Math.cos(angle),dy:Math.sin(angle),size:18,speed:575,range:10*tile,enemy:false});
+}
+function updateAwahuBattle(dt,dx,dy) {
+  const fight=escapeRoom.fight;
+  const {dragon,cannon}=fight;
+  fight.time+=dt;
+  fight.flash=Math.max(0,fight.flash-dt);
+  dragon.flash=Math.max(0,dragon.flash-dt);
+  moveAwahuCannon(dx*225*dt,dy*225*dt);
+  dragon.x=625+Math.sin(fight.time*1.15)*49;
+  dragon.y=106+Math.sin(fight.time*1.8)*24;
+  const distance=Math.hypot(cannon.x-dragon.x-dragon.w/2,cannon.y-dragon.y-dragon.h/2);
+  if(distance<=fireTriggerRange) {
+    dragon.nextFire??=fight.time+fireInterval;
+    if(fight.time>=dragon.nextFire) {
+      const x=dragon.x+28,y=dragon.y+72;
+      const angle=Math.atan2(cannon.y-y,cannon.x-x);
+      fight.shots.push({x,y,dx:Math.cos(angle),dy:Math.sin(angle),size:2*tile,speed:fireSpeed,range:fireReach,enemy:true});
+      dragon.nextFire=fight.time+fireInterval;
+    }
+  }
+  fight.shots=fight.shots.filter(shot=>{
+    const step=Math.min(shot.range,shot.speed*dt);
+    shot.range-=step;
+    shot.x+=shot.dx*step;
+    shot.y+=shot.dy*step;
+    const radius=shot.size/2;
+    if(shot.enemy) {
+      if(Math.abs(shot.x-cannon.x)<radius+25&&Math.abs(shot.y-cannon.y)<radius+17) {
+        if(!fight.flash) {
+          fight.hull=Math.max(0,fight.hull-1);
+          fight.flash=.5;
+          awahuBattleHud();
+        }
+        return false;
+      }
+    } else if(shot.x+radius>=dragon.x&&shot.x-radius<=dragon.x+dragon.w&&
+      shot.y+radius>=dragon.y&&shot.y-radius<=dragon.y+dragon.h) {
+      dragon.hp=Math.max(0,dragon.hp-5);
+      dragon.flash=.18;
+      awahuBattleHud();
+      return false;
+    }
+    return shot.range>0&&shot.x>-radius&&shot.x<960+radius&&shot.y>-radius&&shot.y<480+radius;
+  });
+  if(!dragon.hp) {
+    escapeRoom.phase='sunset';
+    escapeUi.escapeTask.textContent='';
+    escapeUi.escapeClues.textContent='';
+    escapeTell('finaleEnding',()=>{
+      escapeRoom.mode='sunset';
+      ui.overlay.hidden=true;
+      delete ui.overlay.dataset.story;
+    });
+  } else if(!fight.hull) {
+    escapeRoom.mode='retryDragon';
+    keys.clear();
+    escapeUi.escapeActions.replaceChildren();
+    seaPanel('Naomi stands her ground','Try the dragon fight again. The four stones are already complete.','Retry dragon fight');
+  }
+}
+function drawAwahuBattle() {
+  const {dragon,cannon,shots,time,flash}=escapeRoom.fight;
+  rect(0,276,960,204,'#363346');
+  for(let x=0;x<960;x+=28) {
+    const height=16+Math.sin(x*.041)*9;
+    rect(x,276-height,28,height,'#363346');
+  }
+  rect(0,408,960,72,'#49373c');
+  for(let x=8;x<960;x+=68) rect(x,425+Math.sin(x)*12,27,3,'#8a5548');
+  const wallX=805;
+  rect(wallX,270,155,138,'#544458');
+  for(let y=272;y<408;y+=14) rect(wallX,y,155,2,'#745e6a');
+  rect(wallX+17,312,119,96,'#271f2d');
+  const captives=[{name:'Will',height:34,color:'#668b91'},family[1],family[2]];
+  captives.forEach((member,i)=>drawFamily(member,wallX+30+i*32,405));
+  for(let x=wallX+20;x<wallX+131;x+=13) rect(x,310,4,98,'#a08b95');
+  structureLabel('Awahu gate',wallX+32,300);
+  ctx.save();
+  ctx.translate(dragon.x,dragon.y);
+  ctx.scale(4,4);
+  const wing=12+Math.sin(time*8)*9;
+  ctx.fillStyle='#6c354d';
+  ctx.beginPath();ctx.moveTo(16,19);ctx.lineTo(34,-wing);ctx.lineTo(61,10);ctx.lineTo(48,23);ctx.fill();
+  rect(13,12,42,19,dragon.flash?'#ffb08b':'#9f4053');
+  rect(0,7,25,18,'#be5462');
+  rect(5,11,5,4,dragon.nextFire!==null&&dragon.nextFire-time>=0&&dragon.nextFire-time<.55?'#ff8c4b':'#ffe298');
+  rect(50,19,18,7,'#763951');
+  ctx.restore();
+  rect(dragon.x+24,dragon.y-15,224,8,'#271e2d');
+  rect(dragon.x+24,dragon.y-15,224*dragon.hp/(dragonType.hp*2),8,'#ef8975');
+  drawFamily({...family[0],color:flash?'#f7a174':family[0].color},cannon.x-31,cannon.y+20,true);
+  rect(cannon.x-14,cannon.y,40,12,'#47404e');
+  rect(cannon.x+6,cannon.y-5,22,6,'#795667');
+  rect(cannon.x-10,cannon.y+9,10,10,'#272333');
+  for(const shot of shots) {
+    const size=shot.size,x=shot.x-size/2,y=shot.y-size/2;
+    rect(x,y,size,size,shot.enemy?'#df5839':'#ff9246');
+    rect(x+size/5,y+size/5,size*.6,size*.6,'#ffad53');
+    rect(x+size*.35,y+size*.35,size*.3,size*.3,'#ffe396');
+  }
+}
+
+finalePick.onclick=()=>{replaying=false;startFinale();};
+const freeMenu=document.getElementById('freeMenu');
+const freePick=document.getElementById('freePick');
+const freeKey='willcraft.freePlay';
+let freeUnlocked=false,replaying=false;
+try { freeUnlocked=localStorage.getItem(freeKey)==='1'; } catch {}
+freePick.hidden=!freeUnlocked;
+function unlockFreePlay() {
+  freeUnlocked=true;
+  freePick.hidden=false;
+  try { localStorage.setItem(freeKey,'1'); } catch {
+    // The current session can still replay every chapter when storage is unavailable.
+  }
+}
+function openFreePlay() {
+  if(!freeUnlocked||freeMenu.open) return;
+  keys.clear();
+  freeMenu.showModal();
+}
+function selectFreeLevel(level) {
+  if(!freeUnlocked) return;
+  freeMenu.close();
+  escapeRoom=null;
+  previousEscape=null;
+  sea=null;
+  state='ready';
+  leaveSea();
+  escapeUi.escapePick.hidden=false;
+  escapeUi.escapeReturn.hidden=true;
+  finalePick.hidden=false;
+  replaying=true;
+  if(level===1) {
+    reset();
+    changeState('cutscene');
+  } else if(level===2) startSea();
+  else if(level===3) startEscape();
+  else startFinale();
+}
+freePick.onclick=openFreePlay;
+document.getElementById('freeClose').onclick=()=>freeMenu.close();
+for(const button of freeMenu.querySelectorAll('[data-level]')) {
+  button.onclick=()=>selectFreeLevel(Number(button.dataset.level));
+}
+
+reset();
+let previous=performance.now();
+function frame(now) {
+  let dt=Math.max(0,now-previous)/1000; previous=now;
+  if(freeMenu.open) {requestAnimationFrame(frame);return;}
+  if(escapeRoom) {
+    if(escapeRoom.finale) {
+      dt=Math.min(dt,.12);
+      while(dt>0) {
+        const step=Math.min(dt,1/90);
+        updateFinale(step);
+        dt-=step;
+      }
+      drawFinale();
+    } else drawEscape();
+    requestAnimationFrame(frame);
+    return;
+  }
+  if(sea) {
+    dt=Math.min(dt,.12);
+    while(dt>0&&sea.mode==='play') {const step=Math.min(dt,1/90);seaUpdate(step);dt-=step;}
+    drawSea();
+    requestAnimationFrame(frame);
+    return;
+  }
+  if(state==='cutscene') {
+    cutsceneTime+=Math.min(dt,.06);
+    if(8.6*tile+cutsceneTime*165-197>canvas.width+camera.x+12) showChapter('opening');
+  }
+  if(state==='playing') {
+    // Substeps keep collisions reliable even if a frame is late.
+    elapsed+=Math.max(0,dt-.12);
+    dt=Math.min(dt,.12);
+    while(dt>0&&state==='playing') { const step=Math.min(dt,1/90); update(step); dt-=step; }
+  }
+  draw(); requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</html>
